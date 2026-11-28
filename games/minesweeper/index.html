@@ -144,6 +144,16 @@
   #bestList li.new { background: rgba(97, 175, 239, 0.18); }
   #bestList li.new .time { color: #61afef; }
   #bestList li.empty { justify-content: center; color: var(--muted); }
+  .io { display: flex; gap: 8px; margin-top: 14px; }
+  .io button {
+    flex: 1; padding: 10px 0;
+    font: inherit; font-size: 0.85rem; font-weight: 900; letter-spacing: 0.08em;
+    color: #e6e9ef; background: transparent;
+    border: 2px solid var(--tile-edge); border-radius: 6px;
+  }
+  .io button:active { transform: translateY(1px); }
+  #ioMsg { min-height: 1.2em; margin-top: 8px; text-align: center; font-size: 0.8rem; color: var(--muted); }
+  #ioMsg.err { color: var(--red); }
   .diff span { font-size: 0.8rem; font-weight: normal; color: var(--muted); }
   .diff.active { background: rgba(97, 175, 239, 0.18); border-color: #61afef; }
   .diff.active span { color: #61afef; }
@@ -309,6 +319,12 @@
       <button class="tab" type="button" data-diff="hard">Hard</button>
     </div>
     <ol id="bestList"></ol>
+    <div class="io">
+      <button type="button" id="exportBtn">EXPORT</button>
+      <button type="button" id="importBtn">IMPORT</button>
+    </div>
+    <div id="ioMsg"></div>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
   </div>
 </div>
 
@@ -920,6 +936,7 @@
   }
 
   function saveGame() {
+    if (importing) return;   // don't overwrite imported data while the page reloads
     const list = a => {
       const out = [];
       a.forEach((v, i) => { if (v) out.push(i); });
@@ -995,6 +1012,78 @@
     }
   });
   window.addEventListener('pagehide', saveGame);
+
+  // ---------- export / import ----------
+  const PREFIX = 'mines-';
+  const ioMsg = document.getElementById('ioMsg');
+  const importFile = document.getElementById('importFile');
+  let importing = false, ioTimer = null;
+
+  function ioNote(msg, isError) {
+    ioMsg.textContent = msg;
+    ioMsg.classList.toggle('err', !!isError);
+    clearTimeout(ioTimer);
+    ioTimer = setTimeout(() => { ioMsg.textContent = ''; }, 3000);
+  }
+
+  // checks one stored value; returns true if it looks like something this game wrote
+  function validEntry(key, value) {
+    if (typeof value !== 'string') return false;
+    if (key === NOGUESS_KEY) return value === '0' || value === '1';
+    let v;
+    try { v = JSON.parse(value); } catch (e) { return false; }
+    if (key === BEST_KEY || key === BEST_KEY_NG) {
+      return v && typeof v === 'object' && Object.keys(DIFFS).every(d =>
+        v[d] === undefined || (Array.isArray(v[d]) && v[d].every(x =>
+          x && Number.isFinite(x.t) && x.t >= 0 && Number.isFinite(x.d))));
+    }
+    if (key === SAVE_KEY) return v && typeof v === 'object' && !!DIFFS[v.diff];   // details are checked by loadGame
+    return false;   // unknown key
+  }
+
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    saveGame();
+    const data = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k.startsWith(PREFIX)) data[k] = localStorage.getItem(k);
+      }
+    } catch (e) {}
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'minesweeper-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    ioNote('Exported');
+  });
+
+  document.getElementById('importBtn').addEventListener('click', () => importFile.click());
+
+  importFile.addEventListener('change', async () => {
+    const file = importFile.files[0];
+    importFile.value = '';
+    if (!file) return;
+    let data;
+    try { data = JSON.parse(await file.text()); } catch (e) { ioNote('Not a valid backup file', true); return; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) { ioNote('Not a valid backup file', true); return; }
+    const keys = Object.keys(data);
+    if (!keys.length || !keys.every(k => validEntry(k, data[k]))) { ioNote('Not a valid backup file', true); return; }
+    try {
+      const old = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k.startsWith(PREFIX)) old.push(k);
+      }
+      old.forEach(k => localStorage.removeItem(k));   // the backup replaces all game data
+      keys.forEach(k => localStorage.setItem(k, data[k]));
+    } catch (e) { ioNote('Import failed', true); return; }
+    importing = true;
+    location.reload();
+  });
 
   if (!loadGame()) init();
 </script>
