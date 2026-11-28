@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sudoku-v2';
+const CACHE_NAME = 'sudoku-v4';
 const FILES = [
   '/',
   '/index.html',
