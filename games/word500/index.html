@@ -770,6 +770,23 @@
       clearMarks();
     });
 
+    // ---------- back gesture guard ----------
+    // Android edge swipe triggers "back" and would close the installed app.
+    // Keep up to two extra history entries; push at most one per touch.
+    let guardCount = 0;
+
+    document.addEventListener('pointerdown', () => {
+      if (guardCount < 2) {
+        window.history.pushState({ guard: true }, '');
+        guardCount++;
+      }
+    }, true);
+
+    window.addEventListener('popstate', () => {
+      guardCount = Math.max(0, guardCount - 1);
+      endPopup.classList.remove('show');
+    });
+
     // ---------- start ----------
     if (!loadGame(readSave())) newGame();
   </script>

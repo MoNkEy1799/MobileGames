@@ -1,4 +1,4 @@
-const CACHE_NAME = 'word500-v2';
+const CACHE_NAME = 'word500-v3';
 const FILES = [
   '/',
   '/index.html',

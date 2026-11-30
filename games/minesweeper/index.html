@@ -1085,6 +1085,24 @@
     location.reload();
   });
 
+  // ---------- back gesture guard ----------
+  // An Android edge swipe triggers "back" and would close the app. Extra history entries catch it.
+  // Chrome skips entries that never had a touch while they were current, so push at most one per touch.
+  const MAX_GUARDS = 2;
+  let guardCount = 0;
+
+  document.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) return;   // one push per touch, not per finger
+    if (guardCount >= MAX_GUARDS) return;
+    window.history.pushState({ guard: true }, '');
+    guardCount++;
+  }, true);
+
+  window.addEventListener('popstate', () => {
+    guardCount = Math.max(0, guardCount - 1);
+    closeMenu();
+  });
+
   if (!loadGame()) init();
 </script>
 <script>

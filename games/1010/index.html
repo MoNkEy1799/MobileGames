@@ -812,6 +812,22 @@
     document.getElementById('menu-close').addEventListener('click', () => menuEl.classList.remove('show'));
     menuEl.addEventListener('click', e => { if (e.target === menuEl) menuEl.classList.remove('show'); });
 
+    // ---------- back gesture guard ----------
+    let guardCount = 0;
+
+    document.addEventListener('pointerdown', e => {
+      if (!e.isPrimary) return;   // only one entry per touch, even with a second finger
+      if (guardCount < 2) {
+        window.history.pushState({ guard: true }, '');
+        guardCount++;
+      }
+    }, true);
+
+    window.addEventListener('popstate', () => {
+      guardCount = Math.max(0, guardCount - 1);
+      menuEl.classList.remove('show');
+    });
+
     // ---------- export / import ----------
     const ioMsg = document.getElementById('io-msg');
     const importFile = document.getElementById('import-file');

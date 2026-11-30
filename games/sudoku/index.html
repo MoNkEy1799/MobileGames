@@ -1331,6 +1331,24 @@
       closeMenu();
     });
 
+    // ---------- Back gesture guard ----------
+    // Android's edge swipe triggers "back" and would close the installed app.
+    // Keep up to two extra history entries so a back swipe only uses one up.
+    let guardCount = 0;
+
+    document.addEventListener('pointerdown', () => {
+      // One entry per touch: Chrome skips entries that never had a touch while current.
+      if (guardCount < 2) {
+        window.history.pushState({ guard: true }, '');
+        guardCount++;
+      }
+    }, true);
+
+    window.addEventListener('popstate', () => {
+      guardCount = Math.max(0, guardCount - 1);
+      closeMenu();
+    });
+
     // ---------- Start ----------
     startUp();
   </script>
