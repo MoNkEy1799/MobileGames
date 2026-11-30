@@ -3,5 +3,6 @@
   "1010": 8002,
   "minesweeper": 8003,
   "word500": 8004,
-  "sudoku": 8005
+  "sudoku": 8005,
+  "solitaire": 8006
 }

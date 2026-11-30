@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="backClip"><rect x="0" y="0" width="140" height="196" rx="14"/></clipPath>
+    <clipPath id="half"><rect x="20" y="0" width="20" height="40"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="#1A261E"/>
+  <g transform="translate(230,152) rotate(12)">
+    <rect width="140" height="196" rx="14" fill="#E0A94A"/>
+    <g clip-path="url(#backClip)" stroke="#C48F35" stroke-width="9">
+      <path d="M-40 40 L80 -80 M-40 82 L120 -78 M-40 124 L160 -76 M-40 166 L180 -54 M-40 208 L180 -12 M-40 250 L180 30 M0 250 L180 72 M42 250 L180 114 M84 250 L180 156 M126 250 L180 198"/>
+    </g>
+    <rect x="10" y="10" width="120" height="176" rx="8" fill="none" stroke="#1A261E" stroke-width="4"/>
+    <circle cx="70" cy="98" r="26" fill="none" stroke="#1A261E" stroke-width="4"/>
+  </g>
+  <g transform="translate(142,164) rotate(-8)">
+    <rect width="140" height="196" rx="14" fill="#F2EADB"/>
+    <g transform="translate(30,58) scale(2)">
+      <path d="M20 2 C28 10 38 16 38 24 C38 30 33 33 28 33 C25 33 22 31 21 29 Q22 34 26 38 L14 38 Q18 34 19 29 C18 31 15 33 12 33 C7 33 2 30 2 24 C2 16 12 10 20 2Z" fill="#3A4A40"/>
+      <path d="M20 2 C28 10 38 16 38 24 C38 30 33 33 28 33 C25 33 22 31 21 29 Q22 34 26 38 L14 38 Q18 34 19 29 C18 31 15 33 12 33 C7 33 2 30 2 24 C2 16 12 10 20 2Z" fill="#1A2420" clip-path="url(#half)"/>
+    </g>
+  </g>
+</svg>
