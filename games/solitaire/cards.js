@@ -29,7 +29,7 @@ const SPRITE = `
       <path d="M19 22 Q19 34 14 38 L26 38 Q21 34 21 22Z"/>
     </symbol>
     <symbol id="sh-D" viewBox="0 0 40 40">
-      <path d="M20 2 Q27 12 34 20 Q27 28 20 38 Q13 28 6 20 Q13 12 20 2Z"/>
+      <path d="M20 0 Q28.5 11 37 20 Q28.5 29 20 40 Q11.5 29 3 20 Q11.5 11 20 0Z"/>
     </symbol>
 
     <symbol id="su-S" viewBox="0 0 40 40"><use href="#sh-S" fill="#3A4A40"/><use href="#sh-S" fill="#1A2420" clip-path="url(#clipR)"/></symbol>

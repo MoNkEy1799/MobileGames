@@ -144,6 +144,12 @@
       margin: 0;
       font: 600 24px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
+    #win p {
+      padding: 6px 18px;
+      border: 2px solid #E0A94A;
+      border-radius: 12px;
+      color: #E0A94A;
+    }
     .btn.off { opacity: 0.4; }
     #passInfo {
       color: #9AA59E;
@@ -1070,6 +1076,22 @@
     if (load()) renderInstant();
     else newGame();
     window.addEventListener('resize', renderInstant);
+
+    // Back gesture guard: Android's edge swipe can't be disabled, so keep up
+    // to two extra history entries. A back swipe only removes one instead of
+    // closing the app. At most one entry is added per touch, because Chrome
+    // skips entries that never had a touch while they were current.
+    const BACK_GUARDS = 2;
+    let backGuards = 0;
+    document.addEventListener('pointerdown', () => {
+      if (backGuards >= BACK_GUARDS) return;
+      window.history.pushState({ guard: true }, '');
+      backGuards++;
+    }, true);
+    window.addEventListener('popstate', () => {
+      backGuards = Math.max(0, backGuards - 1);
+      menuEl.hidden = true;
+    });
   </script>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
