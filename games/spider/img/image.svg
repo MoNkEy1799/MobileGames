@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="backClip"><rect x="0" y="0" width="140" height="196" rx="14"/></clipPath>
+    <clipPath id="half"><rect x="20" y="0" width="20" height="40"/></clipPath>
+    <g id="back">
+      <rect width="140" height="196" rx="14" fill="#E0A94A"/>
+      <g clip-path="url(#backClip)" stroke="#C48F35" stroke-width="9">
+        <path d="M-40 40 L80 -80 M-40 82 L120 -78 M-40 124 L160 -76 M-40 166 L180 -54 M-40 208 L180 -12 M-40 250 L180 30 M0 250 L180 72 M42 250 L180 114 M84 250 L180 156 M126 250 L180 198"/>
+      </g>
+      <rect x="10" y="10" width="120" height="176" rx="8" fill="none" stroke="#261A1B" stroke-width="4"/>
+      <circle cx="70" cy="98" r="26" fill="none" stroke="#261A1B" stroke-width="4"/>
+    </g>
+  </defs>
+  <rect width="512" height="512" fill="#261A1B"/>
+  <g transform="translate(256,256) scale(0.86) translate(-257,-244)">
+    <g transform="translate(240,250) rotate(-15) translate(-70,-147)">
+      <use href="#back" xlink:href="#back"/>
+    </g>
+    <g transform="translate(274,298) rotate(15) translate(-70,-147)">
+      <use href="#back" xlink:href="#back"/>
+    </g>
+    <g transform="translate(257,350) translate(-70,-147)">
+      <rect width="140" height="196" rx="14" fill="#F2EADB"/>
+      <g transform="translate(26,58) scale(2.2)">
+        <path d="M20 36 C8 26 2 19 2 12 C2 6 7 2 12 2 C16 2 19 5 20 8 C21 5 24 2 28 2 C33 2 38 6 38 12 C38 19 32 26 20 36Z" fill="#C9573D"/>
+        <path d="M20 36 C8 26 2 19 2 12 C2 6 7 2 12 2 C16 2 19 5 20 8 C21 5 24 2 28 2 C33 2 38 6 38 12 C38 19 32 26 20 36Z" fill="#8A3020" clip-path="url(#half)"/>
+      </g>
+    </g>
+  </g>
+</svg>

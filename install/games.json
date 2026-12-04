@@ -4,5 +4,6 @@
   "minesweeper": 8003,
   "word500": 8004,
   "sudoku": 8005,
-  "solitaire": 8006
+  "solitaire": 8006,
+  "spider": 8008
 }
