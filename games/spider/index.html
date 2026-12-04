@@ -38,6 +38,7 @@
       position: absolute;
       left: 0;
       top: 0;
+      transform-origin: 0 0;
       background: #1E1415;
     }
 
@@ -45,6 +46,7 @@
       position: absolute;
       left: 0;
       top: 0;
+      transform-origin: 0 0;
       will-change: transform;
       transition: transform 180ms ease-out;
     }
@@ -359,8 +361,8 @@
         const el = cardEls[id];
         setDelay(el, 0);
         setFace(el, true, false);
-        place(el, colX(0), M.topY, 5);
-        pos[id] = { x: colX(0), y: M.topY };
+        place(el, colX(0), M.topY, 5, M.hs);
+        pos[id] = { x: colX(0), y: M.topY, s: M.hs };
       }
       void board.offsetWidth;
       board.classList.remove('noanim');
@@ -425,45 +427,52 @@
 
     function measure() {
       const w = board.clientWidth;
-      const pad = w * 0.025;
-      const gap = w * 0.012;
-      const cw = (w - 2 * pad - 9 * gap) / 10;
+      const pad = w * 0.05;
+      const gap = w * 0.03;
+      const cw = (w - 2 * pad - 4 * gap) / 5;
       const ch = cw * 1.4;
+      // stock and run pile use smaller cards (scale hs)
+      const hs = 0.7;
       M = {
-        pad, gap, cw, ch,
+        pad, gap, cw, ch, hs,
         h: board.clientHeight,
         radius: cw * 0.075,
-        topY: pad,
-        tabY: pad + ch + gap * 4,
-        downOff: ch * 0.1,
-        upOff: ch * 0.28,
-        stockFan: cw * 0.22,
-        doneFan: cw * 0.3
+        topY: pad * 0.6,
+        tabY: pad * 0.6 + ch * hs + gap * 1.2,
+        downOff: ch * 0.08,
+        upOff: ch * 0.25,
+        stockFan: cw * hs * 0.22,
+        doneFan: cw * hs * 0.24,
+        doneX: w - pad - cw * hs
       };
+      M.rowH = (M.h - M.tabY - pad) / 2;
     }
 
-    const colX = (i) => M.pad + i * (M.cw + M.gap);
+    // columns 0-4 in the upper row, 5-9 in the lower row
+    const colX = (i) => M.pad + (i % 5) * (M.cw + M.gap);
+    const colY = (i) => M.tabY + (i < 5 ? 0 : M.rowH);
+    const colH = (i) => (i < 5 ? M.rowH - M.gap * 2 : M.h - colY(i) - M.pad);
 
-    function place(el, x, y, z) {
+    function place(el, x, y, z, sc = 1) {
       el.style.width = M.cw + 'px';
       el.style.height = M.ch + 'px';
-      el.style.transform = `translate(${x}px, ${y}px)`;
+      el.style.transform = `translate(${x}px, ${y}px) scale(${sc})`;
       el.style.zIndex = z;
     }
 
-    function placeSlot(key, x, y) {
+    function placeSlot(key, x, y, sc) {
       const el = slotEls[key];
-      place(el, x, y, 0);
+      place(el, x, y, 0, sc);
       el.style.borderRadius = M.radius + 'px';
     }
 
-    function placeCard(card, x, y, z) {
+    function placeCard(card, x, y, z, sc = 1) {
       const el = cardEls[card.id];
       const prev = pos[card.id];
       const animate = !board.classList.contains('noanim');
       setFace(el, !card.up, animate);
-      pos[card.id] = { x, y };
-      place(el, x, y, z);
+      pos[card.id] = { x, y, s: sc };
+      place(el, x, y, z, sc);
       if (prev && (prev.x !== x || prev.y !== y) && animate) {
         el.style.zIndex = 500 + z;
         clearTimeout(el._zt);
@@ -473,27 +482,27 @@
 
     function render() {
       measure();
-      placeSlot('stock', colX(0), M.topY);
-      placeSlot('done', colX(9), M.topY);
-      for (let c = 0; c < 10; c++) placeSlot('t' + c, colX(c), M.tabY);
+      placeSlot('stock', colX(0), M.topY, M.hs);
+      placeSlot('done', M.doneX, M.topY, M.hs);
+      for (let c = 0; c < 10; c++) placeSlot('t' + c, colX(c), colY(c));
 
       // stock: one fanned back per remaining deal, the next deal on the right
       state.stock.forEach((p, d) => {
-        p.forEach((card, i) => placeCard(card, colX(0) + d * M.stockFan, M.topY, 10 + d * 10 + i));
+        p.forEach((card, i) => placeCard(card, colX(0) + d * M.stockFan, M.topY, 10 + d * 10 + i, M.hs));
       });
 
       // completed runs: fanned to the left of the slot, the newest on the right
       const n = state.done.length;
       state.done.forEach((p, r) => {
-        p.forEach((card, i) => placeCard(card, colX(9) - (n - 1 - r) * M.doneFan, M.topY, 10 + r * 13 + i));
+        p.forEach((card, i) => placeCard(card, M.doneX - (n - 1 - r) * M.doneFan, M.topY, 10 + r * 13 + i, M.hs));
       });
 
-      const avail = M.h - M.tabY - M.pad;
       state.tab.forEach((p, c) => {
         let need = 0;
         for (let i = 0; i < p.length - 1; i++) need += p[i].up ? M.upOff : M.downOff;
+        const avail = colH(c);
         const f = need > 0 && need + M.ch > avail ? (avail - M.ch) / need : 1;
-        let y = M.tabY;
+        let y = colY(c);
         p.forEach((card, i) => {
           placeCard(card, colX(c), y, 10 + i);
           y += (card.up ? M.upOff : M.downOff) * f;
@@ -822,7 +831,7 @@
     // ---------- input ----------
 
     function inCard(x, y, p) {
-      return p && x >= p.x && x <= p.x + M.cw && y >= p.y && y <= p.y + M.ch;
+      return p && x >= p.x && x <= p.x + M.cw * p.s && y >= p.y && y <= p.y + M.ch * p.s;
     }
 
     function hitTest(x, y) {
@@ -833,8 +842,8 @@
         }
       }
       const n = state.stock.length;
-      if (n && x >= colX(0) && x <= colX(0) + (n - 1) * M.stockFan + M.cw &&
-        y >= M.topY && y <= M.topY + M.ch) return { stock: true };
+      if (n && x >= colX(0) && x <= colX(0) + (n - 1) * M.stockFan + M.cw * M.hs &&
+        y >= M.topY && y <= M.topY + M.ch * M.hs) return { stock: true };
       return null;
     }
 
@@ -850,8 +859,8 @@
       for (let c = 0; c < 10; c++) {
         if (c === from || !canDrop(cards, c)) continue;
         const t = last(state.tab[c]);
-        const bottom = t ? pos[t.id].y + M.ch : M.tabY + M.ch;
-        const a = overlap(x, y, colX(c), M.tabY, M.cw, bottom - M.tabY);
+        const bottom = t ? pos[t.id].y + M.ch : colY(c) + M.ch;
+        const a = overlap(x, y, colX(c), colY(c), M.cw, bottom - colY(c));
         if (a > bestArea) {
           bestArea = a;
           best = c;
