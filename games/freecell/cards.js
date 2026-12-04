@@ -5,7 +5,7 @@ const RED = { H: true, D: true };
 const RANK_LABEL = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
 const FIG_TONES = {
-  black: '--D:#1E1F25;--M:#5E606A;--L:#B9BBC1',
+  black: '--D:#25221E;--M:#6A645E;--L:#C1BDB9',
   red: '--D:#8A3020;--M:#C9573D;--L:#F0C2B0'
 };
 
@@ -32,8 +32,8 @@ const SPRITE = `
       <path d="M20 0 Q28.5 11 37 20 Q28.5 29 20 40 Q11.5 29 3 20 Q11.5 11 20 0Z"/>
     </symbol>
 
-    <symbol id="su-S" viewBox="0 0 40 40"><use href="#sh-S" fill="#3A3F4A"/><use href="#sh-S" fill="#1A1B24" clip-path="url(#clipR)"/></symbol>
-    <symbol id="su-C" viewBox="0 0 40 40"><use href="#sh-C" fill="#3A3F4A"/><use href="#sh-C" fill="#1A1B24" clip-path="url(#clipR)"/></symbol>
+    <symbol id="su-S" viewBox="0 0 40 40"><use href="#sh-S" fill="#4A423A"/><use href="#sh-S" fill="#241F1A" clip-path="url(#clipR)"/></symbol>
+    <symbol id="su-C" viewBox="0 0 40 40"><use href="#sh-C" fill="#4A423A"/><use href="#sh-C" fill="#241F1A" clip-path="url(#clipR)"/></symbol>
     <symbol id="su-H" viewBox="0 0 40 40"><use href="#sh-H" fill="#C9573D"/><use href="#sh-H" fill="#9E3A25" clip-path="url(#clipR)"/></symbol>
     <symbol id="su-D" viewBox="0 0 40 40"><use href="#sh-D" fill="#C9573D"/><use href="#sh-D" fill="#9E3A25" clip-path="url(#clipR)"/></symbol>
 
@@ -91,8 +91,8 @@ const SPRITE = `
       <g clip-path="url(#clipCard)" stroke="#C48F35" stroke-width="5">
         <path d="M-20 20 L40 -40 M-20 44 L64 -40 M-20 68 L88 -40 M-20 92 L100 -28 M-20 116 L100 -4 M-20 140 L100 20 M4 140 L100 44 M28 140 L100 68 M52 140 L100 92 M76 140 L100 116"/>
       </g>
-      <rect x="6" y="6" width="68" height="100" rx="4" fill="none" stroke="#1A1E26" stroke-width="2"/>
-      <circle cx="40" cy="56" r="15" fill="none" stroke="#1A1E26" stroke-width="2"/>
+      <rect x="6" y="6" width="68" height="100" rx="4" fill="none" stroke="#26201A" stroke-width="2"/>
+      <circle cx="40" cy="56" r="15" fill="none" stroke="#26201A" stroke-width="2"/>
       <rect x="0.5" y="0.5" width="79" height="111" rx="5.5" fill="none" stroke="rgba(0,0,0,0.3)" stroke-width="1"/>
     </symbol>
 

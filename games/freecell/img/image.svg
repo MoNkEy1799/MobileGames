@@ -7,13 +7,13 @@
       <g clip-path="url(#backClip)" stroke="#C48F35" stroke-width="9">
         <path d="M-40 40 L80 -80 M-40 82 L120 -78 M-40 124 L160 -76 M-40 166 L180 -54 M-40 208 L180 -12 M-40 250 L180 30 M0 250 L180 72 M42 250 L180 114 M84 250 L180 156 M126 250 L180 198"/>
       </g>
-      <rect x="10" y="10" width="120" height="176" rx="8" fill="none" stroke="#1A1E26" stroke-width="4"/>
-      <circle cx="70" cy="98" r="26" fill="none" stroke="#1A1E26" stroke-width="4"/>
+      <rect x="10" y="10" width="120" height="176" rx="8" fill="none" stroke="#26201A" stroke-width="4"/>
+      <circle cx="70" cy="98" r="26" fill="none" stroke="#26201A" stroke-width="4"/>
     </g>
   </defs>
-  <rect width="512" height="512" fill="#1A1E26"/>
+  <rect width="512" height="512" fill="#26201A"/>
   <g transform="translate(158,121) scale(0.66)">
-    <rect x="4" y="4" width="132" height="188" rx="12" fill="#14171E" stroke="#2A2F3A" stroke-width="8"/>
+    <rect x="4" y="4" width="132" height="188" rx="12" fill="#1E1914" stroke="#3A322A" stroke-width="8"/>
     <g transform="translate(158,0)"><use href="#back" xlink:href="#back"/></g>
     <g transform="translate(0,214)"><use href="#back" xlink:href="#back"/></g>
     <g transform="translate(158,214)">
