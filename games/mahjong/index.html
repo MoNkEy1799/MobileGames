@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1e1424">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<title>Mahjong</title>
+<style>
+  :root {
+    --bg: #1e1424;
+    --bar: #33223d;
+    --icon: #d6cbdc;
+    --face: #f0e8da;
+    --edge: #8f785f;
+    --sel: #f5c25c;
+    --tile-w: 40px;
+    --tile-h: 52px;
+    --edge-size: 5px;
+    --edge-light: #c8b593;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg); color: var(--icon);
+    font-family: "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #app {
+    height: 100dvh; display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* board area */
+  #viewport {
+    flex: 1; position: relative; overflow: hidden;
+    touch-action: none;
+  }
+  #board {
+    position: absolute; top: 0; left: 0;
+    transform-origin: 0 0;
+  }
+  .tile {
+    position: absolute;
+    width: var(--tile-w); height: var(--tile-h);
+    background: var(--face);
+    border-radius: 5px;
+    box-shadow: 2px 2px 0 var(--edge-light), var(--edge-size) var(--edge-size) 0 var(--edge);   /* two-tone edge: light bevel, then darker side */
+  }
+  .tile svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+
+  /* bottom bar */
+  #bottombar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 20px 14px;
+  }
+  .bar-btn {
+    width: 52px; height: 52px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--icon); background: var(--bar);
+    border: 0; border-radius: 14px;
+  }
+  .bar-btn:active { filter: brightness(1.25); }
+  .bar-btn svg {
+    width: 26px; height: 26px; fill: none; stroke: currentColor;
+    stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="viewport">
+    <div id="board"></div>
+  </div>
+  <div id="bottombar">
+    <button class="bar-btn" id="menuBtn" type="button" aria-label="Menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <button class="bar-btn" id="fitBtn" type="button" aria-label="Fit board to screen">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+    </button>
+    <button class="bar-btn" id="undoBtn" type="button" aria-label="Undo">
+      <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    </button>
+  </div>
+</div>
+
+<script src="tiles.js"></script>
+<script src="layouts.js"></script>
+<script>
+  // ---------- board geometry ----------
+  const STEP_X = 43;   // px between tile columns (tile width + 3px gap)
+  const STEP_Y = 55;   // px between tile rows
+  const EDGE = 5;   // px of tile edge visible at the bottom right (same as --edge-size)
+  const LAYER_SHIFT = EDGE;   // px each layer moves up and left
+  const PAD = 8;   // free space around the board
+
+  const boardEl = document.getElementById('board');
+  let layoutKey = 'medium';
+  let tiles = [];   // { x, y, z, kind, face, el }
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // step 1: random faces only, the solvable deal comes later
+  function randomFaces(count) {
+    const kinds = shuffle(TILE_KINDS.slice()).slice(0, count / 4);
+    const list = [];
+    kinds.forEach(k => kindFaces(k).forEach(f => list.push({ kind: k, face: f })));
+    return shuffle(list);
+  }
+
+  function buildBoard() {
+    const layout = LAYOUTS[layoutKey];
+    const faces = randomFaces(layout.tiles.length);
+    const maxZ = Math.max(...layout.tiles.map(t => t[2]));
+    const off = maxZ * LAYER_SHIFT;
+    let w = 0, h = 0;
+    boardEl.innerHTML = '';
+    tiles = layout.tiles.map(([x, y, z], i) => {
+      const el = document.createElement('div');
+      el.className = 'tile';
+      el.dataset.i = i;
+      const left = PAD + off + x * STEP_X - z * LAYER_SHIFT;
+      const top = PAD + off + y * STEP_Y - z * LAYER_SHIFT;
+      el.style.left = left + 'px';
+      el.style.top = top + 'px';
+      el.style.zIndex = z * 10000 + Math.round(y * 2) * 100 + Math.round(x * 2);   // higher layers on top, then rows and columns
+      el.innerHTML = `<svg viewBox="0 0 40 52"><use href="#mj-${faces[i].face}"/></svg>`;
+      boardEl.appendChild(el);
+      w = Math.max(w, left + 40 + EDGE + PAD);
+      h = Math.max(h, top + 52 + EDGE + PAD);
+      return { x, y, z, kind: faces[i].kind, face: faces[i].face, el };
+    });
+    boardEl.style.width = w + 'px';
+    boardEl.style.height = h + 'px';
+    fitView();
+  }
+
+  // ---------- view: drag = pan, pinch = zoom ----------
+  const viewportEl = document.getElementById('viewport');
+  const MAX_SCALE = 3;
+  const MAX_FIT = 1.5;   // a small board may grow up to this when fitted
+  const MOVE_TOLERANCE = 10;   // px of movement before a touch counts as a pan
+  const FRICTION = 0.93;   // share of the slide speed kept per 16ms
+  const view = { s: 1, x: 0, y: 0 };
+  let fitScale = 1;
+  const pointers = new Map();
+  let gesture = null;   // { type: 'pan' | 'pinch', ... }
+  let moved = false;   // true once a touch became a pan or pinch
+  let inertia = null;
+  let samples = [];   // recent finger positions, to measure the speed on release
+
+  function applyView() {
+    const bw = boardEl.offsetWidth * view.s, bh = boardEl.offsetHeight * view.s;
+    const vw = viewportEl.clientWidth, vh = viewportEl.clientHeight;
+    // smaller than the viewport: centered. Larger: the board edges stop at the viewport edges.
+    view.x = bw <= vw + 0.5 ? (vw - bw) / 2 : Math.min(0, Math.max(vw - bw, view.x));
+    view.y = bh <= vh + 0.5 ? (vh - bh) / 2 : Math.min(0, Math.max(vh - bh, view.y));
+    boardEl.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`;
+  }
+
+  function computeFit() {
+    fitScale = Math.min(MAX_FIT, viewportEl.clientWidth / boardEl.offsetWidth, viewportEl.clientHeight / boardEl.offsetHeight);
+  }
+
+  function fitView() {
+    stopInertia();
+    computeFit();
+    view.s = fitScale;
+    applyView();
+  }
+
+  function stopInertia() {
+    if (inertia) cancelAnimationFrame(inertia);
+    inertia = null;
+  }
+
+  function startInertia() {
+    const now = performance.now();
+    const recent = samples.filter(s => now - s.t < 100);
+    if (recent.length < 2) return;   // finger was held still before letting go
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t - a.t <= 0) return;
+    let vx = (b.x - a.x) / (b.t - a.t), vy = (b.y - a.y) / (b.t - a.t);   // px per ms
+    let last = now;
+    const step = t => {
+      const d = Math.min(t - last, 50);
+      last = t;
+      const ex = view.x + vx * d, ey = view.y + vy * d;
+      view.x = ex;
+      view.y = ey;
+      applyView();
+      if (Math.abs(view.x - ex) > 0.01) vx = 0;   // hit an edge: stop in that direction
+      if (Math.abs(view.y - ey) > 0.01) vy = 0;
+      const f = Math.pow(FRICTION, d / 16);
+      vx *= f;
+      vy *= f;
+      if (Math.hypot(vx, vy) < 0.02) { inertia = null; return; }
+      inertia = requestAnimationFrame(step);
+    };
+    inertia = requestAnimationFrame(step);
+  }
+
+  function zoomAt(cx, cy, newScale) {
+    stopInertia();
+    const s = Math.min(MAX_SCALE, Math.max(fitScale, newScale));
+    const wx = (cx - view.x) / view.s, wy = (cy - view.y) / view.s;
+    view.s = s;
+    view.x = cx - wx * s;
+    view.y = cy - wy * s;
+    applyView();
+  }
+
+  function startPan(p) {
+    gesture = { type: 'pan', id: p.id, sx: p.x, sy: p.y, vx: view.x, vy: view.y };
+    samples = [];
+  }
+
+  function startPinch() {
+    const [a, b] = [...pointers.values()];
+    const box = viewportEl.getBoundingClientRect();
+    const cx = (a.x + b.x) / 2 - box.left, cy = (a.y + b.y) / 2 - box.top;
+    gesture = {
+      type: 'pinch', s0: view.s, d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      wx: (cx - view.x) / view.s, wy: (cy - view.y) / view.s
+    };
+  }
+
+  function pinchTo() {
+    const [a, b] = [...pointers.values()];
+    const box = viewportEl.getBoundingClientRect();
+    const cx = (a.x + b.x) / 2 - box.left, cy = (a.y + b.y) / 2 - box.top;
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    view.s = Math.min(MAX_SCALE, Math.max(fitScale, gesture.s0 * d / gesture.d0));
+    view.x = cx - gesture.wx * view.s;
+    view.y = cy - gesture.wy * view.s;
+    applyView();
+  }
+
+  viewportEl.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (pointers.size >= 2) return;
+    stopInertia();   // touching the board catches a sliding board
+    pointers.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      moved = false;
+      startPan(pointers.get(e.pointerId));
+    } else {
+      moved = true;
+      startPinch();
+    }
+  });
+
+  window.addEventListener('pointermove', e => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (!gesture) return;
+    if (gesture.type === 'pinch') {
+      if (pointers.size === 2) pinchTo();
+      return;
+    }
+    if (e.pointerId !== gesture.id) return;
+    if (!moved) {
+      if (Math.hypot(p.x - gesture.sx, p.y - gesture.sy) <= MOVE_TOLERANCE) return;
+      moved = true;
+      gesture.sx = p.x;   // start panning from here, so the board doesn't jump
+      gesture.sy = p.y;
+    }
+    view.x = gesture.vx + (p.x - gesture.sx);
+    view.y = gesture.vy + (p.y - gesture.sy);
+    applyView();
+    const now = performance.now();
+    samples.push({ t: now, x: p.x, y: p.y });
+    while (samples.length && now - samples[0].t > 100) samples.shift();
+  });
+
+  function release(e, allowSlide) {
+    if (!pointers.has(e.pointerId)) return;
+    const wasPan = allowSlide && moved && gesture && gesture.type === 'pan' && gesture.id === e.pointerId;
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) {
+      gesture = null;
+      if (wasPan) startInertia();
+    } else {
+      startPan([...pointers.values()][0]);   // one finger left after a pinch: keep panning with it
+    }
+  }
+
+  window.addEventListener('pointerup', e => release(e, true));
+  window.addEventListener('pointercancel', e => release(e, false));
+
+  // mouse wheel zoom, for testing on the PC
+  viewportEl.addEventListener('wheel', e => {
+    e.preventDefault();
+    const box = viewportEl.getBoundingClientRect();
+    zoomAt(e.clientX - box.left, e.clientY - box.top, view.s * Math.exp(-e.deltaY * 0.002));
+  }, { passive: false });
+
+  window.addEventListener('resize', () => {
+    computeFit();
+    view.s = Math.max(view.s, fitScale);
+    applyView();
+  });
+
+  boardEl.addEventListener('contextmenu', e => e.preventDefault());
+  document.getElementById('fitBtn').addEventListener('click', fitView);
+
+  // ---------- back gesture guard ----------
+  // An Android edge swipe triggers "back" and would close the app. Extra history entries catch it.
+  // Chrome skips entries that never had a touch while they were current, so push at most one per touch.
+  const MAX_GUARDS = 2;
+  let guardCount = 0;
+
+  document.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) return;
+    if (guardCount >= MAX_GUARDS) return;
+    window.history.pushState({ guard: true }, '');
+    guardCount++;
+  }, true);
+
+  window.addEventListener('popstate', () => {
+    guardCount = Math.max(0, guardCount - 1);
+  });
+
+  // ---------- start ----------
+  // TEMPORARY test shortcut: #small, #medium, #large or #xl in the URL picks the layout
+  const hashKey = location.hash.slice(1);
+  if (LAYOUTS[hashKey]) layoutKey = hashKey;
+  window.addEventListener('hashchange', () => {
+    const k = location.hash.slice(1);
+    if (LAYOUTS[k]) { layoutKey = k; buildBoard(); }
+  });
+
+  buildTileSprite();
+  buildBoard();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js');
+  }
+</script>
+</body>
+</html>
