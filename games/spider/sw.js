@@ -1,4 +1,4 @@
-const CACHE_NAME = 'spider-v2';
+const CACHE_NAME = 'spider-v3';
 const FILES = [
   '/',
   '/index.html',

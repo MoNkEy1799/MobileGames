@@ -224,8 +224,8 @@
 
     const LEVELS = {
       easy: { undos: Infinity },
-      medium: { undos: 5 },
-      hard: { undos: 3 }
+      medium: { undos: Infinity },
+      hard: { undos: Infinity }
     };
     let level = 'easy';
     let undoStack = [];
@@ -630,7 +630,8 @@
       const max = LEVELS[lvl].undos;
       let undos;
       if (max === Infinity) {
-        if (data.undos !== null) return false;
+        // older saves may still hold a number from when undos were limited
+        if (data.undos !== null && !Number.isInteger(data.undos)) return false;
         undos = Infinity;
       } else {
         if (!Number.isInteger(data.undos) || data.undos < 0 || data.undos > max) return false;
