@@ -1,4 +1,4 @@
-const CACHE_NAME = 'freecell-v2';
+const CACHE_NAME = 'freecell-v3';
 const FILES = [
   '/',
   '/index.html',
