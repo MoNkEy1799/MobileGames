@@ -41,6 +41,10 @@
       transform-origin: 0 0;
       background: #1E1415;
     }
+    /* --sc: the slot's scale, so the border stays 1.5px on screen */
+    .slot.done {
+      box-shadow: inset 0 0 0 calc(1.5px / var(--sc, 1)) rgba(224, 169, 74, 0.7);
+    }
 
     .card {
       position: absolute;
@@ -228,7 +232,8 @@
     }
     @keyframes winBob {
       0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-4px); }
+      25% { transform: translateY(-3px); }
+      75% { transform: translateY(3px); }
     }
     @keyframes winShine {
       0% { transform: translateX(-150%) skewX(-20deg); }
@@ -503,6 +508,7 @@
       };
       make('stock');
       make('done');
+      slotEls.done.classList.add('done');
       for (let c = 0; c < 10; c++) make('t' + c);
     }
 
@@ -525,9 +531,14 @@
         downOff: ch * 0.08,
         upOff: ch * 0.25,
         stockFan: cw * hs * 0.22,
-        doneFan: cw * hs * 0.24,
-        doneX: w - pad - cw * hs
+        // run pile: one wide slot that holds all 8 runs, fanned
+        doneW: cw * hs * (1 + 7 * 0.24)
       };
+      M.doneX = w - pad - M.doneW;
+      // runs fit inside the 1.5px gold frame with 0.5px to spare
+      M.doneIn = 2;
+      M.doneS = hs * (1 - 2 * M.doneIn / (ch * hs));
+      M.doneStep = (M.doneW - 2 * M.doneIn - cw * M.doneS) / 7;
       M.rowH = (M.h - M.tabY - pad) / 2;
     }
 
@@ -543,10 +554,13 @@
       el.style.zIndex = z;
     }
 
-    function placeSlot(key, x, y, sc) {
+    // wide: width on screen, for a slot wider than a card
+    function placeSlot(key, x, y, sc, wide) {
       const el = slotEls[key];
       place(el, x, y, 0, sc);
+      if (wide) el.style.width = wide / (sc || 1) + 'px';
       el.style.borderRadius = M.radius + 'px';
+      el.style.setProperty('--sc', sc || 1);
     }
 
     function placeCard(card, x, y, z, sc = 1) {
@@ -566,7 +580,7 @@
     function render() {
       measure();
       placeSlot('stock', colX(0), M.topY, M.hs);
-      placeSlot('done', M.doneX, M.topY, M.hs);
+      placeSlot('done', M.doneX, M.topY, M.hs, M.doneW);
       for (let c = 0; c < 10; c++) placeSlot('t' + c, colX(c), colY(c));
 
       // stock: one fanned back per remaining deal, the next deal on the right
@@ -574,10 +588,13 @@
         p.forEach((card, i) => placeCard(card, colX(0) + d * M.stockFan, M.topY, 10 + d * 10 + i, M.hs));
       });
 
-      // completed runs: fanned to the left of the slot, the newest on the right
+      // completed runs: the newest at the right end of the run slot, the
+      // earlier ones fanned to its left
       const n = state.done.length;
+      const right = M.doneX + M.doneW - M.doneIn - M.cw * M.doneS;
       state.done.forEach((p, r) => {
-        p.forEach((card, i) => placeCard(card, M.doneX - (n - 1 - r) * M.doneFan, M.topY, 10 + r * 13 + i, M.hs));
+        p.forEach((card, i) => placeCard(card, right - (n - 1 - r) * M.doneStep, M.topY + M.doneIn,
+          10 + r * 13 + i, M.doneS));
       });
 
       state.tab.forEach((p, c) => {
