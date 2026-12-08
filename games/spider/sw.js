@@ -5,6 +5,7 @@ const FILES = [
   '/manifest.json',
   '/cards.js',
   '/deal.js',
+  '/deals.js',
   '/img/image.svg',
   '/img/icon-192.png',
   '/img/icon-512.png'
