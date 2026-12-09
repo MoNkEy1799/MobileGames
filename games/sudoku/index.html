@@ -22,6 +22,7 @@
       --peer: #25282d;
       --same: #2b3950;
       --note-hl: #c0d4f0;
+      --note-bad-bg: rgba(255, 122, 122, 0.18);
       --conflict: #ff7a7a;
       --conflict-bg: #382528;
     }
@@ -224,6 +225,27 @@
     .notes span.hl {
       color: var(--note-hl);
       font-weight: 700;
+    }
+
+    /* Circled notes: locked digit in number mode, and notes that clash with a given number. */
+    .notes span.lock,
+    .notes span.bad {
+      width: 90%;
+      aspect-ratio: 1;
+      align-self: center;
+      justify-self: center;
+      border-radius: 50%;
+    }
+
+    .notes span.lock {
+      background: var(--user);
+      color: var(--bg);
+      font-weight: 700;
+    }
+
+    .notes span.bad {
+      background: var(--note-bad-bg);
+      color: var(--conflict);
     }
 
     /* Number pad */
@@ -923,10 +945,22 @@
         const given = isGiven(i);
         cell.firstChild.textContent = v ? v : '';
         const noteSpans = cell.lastChild.children;
+        // Digits of the given numbers this cell can see: notes with them can't be right.
+        let givenMask = 0;
+        if (m) {
+          for (const p of PEERS[i]) {
+            if (isGiven(p)) givenMask |= 1 << (state.values[p] - 1);
+          }
+        }
         for (let d = 0; d < 9; d++) {
           const bit = 1 << d;
-          noteSpans[d].textContent = m & bit ? d + 1 : '';
-          noteSpans[d].classList.toggle('hl', bit === hbit && (m & bit) !== 0);
+          const has = (m & bit) !== 0;
+          const bad = has && (givenMask & bit) !== 0;
+          const match = has && bit === hbit;
+          noteSpans[d].textContent = has ? d + 1 : '';
+          noteSpans[d].classList.toggle('bad', bad);
+          noteSpans[d].classList.toggle('lock', match && lockedDigit > 0 && !bad);
+          noteSpans[d].classList.toggle('hl', match && !lockedDigit && !bad);
         }
         const peer = selected >= 0 && i !== selected &&
           (ROW[i] === ROW[selected] || COL[i] === COL[selected] || BOX[i] === BOX[selected]);
