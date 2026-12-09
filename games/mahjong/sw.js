@@ -4,7 +4,10 @@ const FILES = [
   '/index.html',
   '/manifest.json',
   '/tiles.js',
-  '/layouts.js'
+  '/layouts.js',
+  '/img/image.svg',
+  '/img/icon-192.png',
+  '/img/icon-512.png'
 ];
 
 self.addEventListener('install', e => {

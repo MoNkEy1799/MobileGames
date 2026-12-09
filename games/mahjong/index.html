@@ -48,9 +48,91 @@
     width: var(--tile-w); height: var(--tile-h);
     background: var(--face);
     border-radius: 5px;
-    box-shadow: 2px 2px 0 var(--edge-light), var(--edge-size) var(--edge-size) 0 var(--edge);   /* two-tone edge: light bevel, then darker side */
+    /* two-tone edge (light bevel, then darker side), then a soft shadow that falls onto lower layers */
+    box-shadow: 2px 2px 0 var(--edge-light), var(--edge-size) var(--edge-size) 0 var(--edge), 6px 8px 9px rgba(10, 4, 14, 0.45);
   }
   .tile svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+  .tile.sel { background: var(--sel); }
+  .tile.blocked { animation: blocked 0.3s ease-out; }
+  .tile.gone { animation: gone 0.25s ease-in forwards; pointer-events: none; }
+  .tile.removed { display: none; }
+  .tile.back { animation: back 0.2s ease-out; }
+  @keyframes back {
+    from { opacity: 0; transform: translateY(-10px); }
+  }
+  @keyframes blocked {
+    0%, 40% { background-color: #f0a99f; }
+    100% { background-color: var(--face); }
+  }
+  @keyframes gone {
+    to { opacity: 0; transform: translateY(-10px); }
+  }
+
+  /* end-of-game message */
+  #overlay {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.5);
+  }
+  #overlay[hidden] { display: none; }
+  .card {
+    width: min(260px, calc(100% - 48px)); padding: 20px 16px 16px;
+    background: #2b1d33; border-radius: 12px;
+    text-align: center;
+  }
+  #ovText { margin-bottom: 16px; font-size: 1.15rem; font-weight: 600; color: var(--face); }
+  .ov-btns { display: flex; gap: 8px; }
+  .ov-btns button {
+    flex: 1; padding: 11px 0;
+    font: inherit; font-size: 0.95rem; font-weight: 600;
+    color: var(--face); background: #3a2747;
+    border: 0; border-radius: 8px;
+  }
+  .ov-btns button:active { filter: brightness(1.25); }
+  .ov-btns button[hidden] { display: none; }
+  /* won: the board is empty, so no dimming; the confetti falls behind an amber framed card */
+  #overlay[data-kind="won"] { background: transparent; }
+  #overlay[data-kind="won"] .card { border: 2px solid var(--sel); box-shadow: 0 0 0 5px #2b1d33, 0 0 0 6px rgba(245, 194, 92, 0.35); }
+  #overlay[data-kind="won"] #ovText {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 1.5rem; letter-spacing: 0.08em; color: var(--sel);
+  }
+  #overlay[data-kind="won"] #ovText::before,
+  #overlay[data-kind="won"] #ovText::after { content: ''; width: 22px; height: 2px; border-radius: 1px; background: var(--sel); }
+  #overlay[data-kind="won"] #ovNew { color: #2a1a30; background: var(--sel); }
+  #overlay[data-kind="stuck"] .card { border: 2px solid #8e3b3b; }
+  #overlay[data-kind="stuck"] #ovText { color: #f0a99f; }
+
+  #confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 9; pointer-events: none; }   /* below the message */
+
+  /* size menu */
+  #menu {
+    position: fixed; inset: 0; z-index: 11;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.5);
+  }
+  #menu[hidden] { display: none; }
+  .sizes {
+    width: min(250px, calc(100% - 64px)); padding: 12px;
+    display: flex; flex-direction: column; gap: 8px;
+    background: #2b1d33; border-radius: 12px;
+  }
+  .size {
+    display: flex; align-items: center; gap: 12px;
+    height: 50px; padding: 0 12px;
+    font: inherit; font-size: 1rem; font-weight: 600; text-align: left;
+    color: var(--face); background: transparent;
+    border: 2px solid #3a2747; border-radius: 10px;
+  }
+  .size:active { filter: brightness(1.25); }
+  .size .badge {
+    width: 28px; height: 28px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; font-weight: 700;
+    color: var(--face); background: #3a2747; border-radius: 5px;
+  }
+  .size.active { color: #2a1a30; background: var(--sel); border-color: var(--sel); }
+  .size.active .badge { background: #c0392b; }
 
   /* bottom bar */
   #bottombar {
@@ -88,6 +170,27 @@
   </div>
 </div>
 
+<div id="overlay" hidden>
+  <div class="card">
+    <div id="ovText"></div>
+    <div class="ov-btns">
+      <button type="button" id="ovUndo">Undo</button>
+      <button type="button" id="ovNew">New game</button>
+    </div>
+  </div>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<div id="menu" hidden>
+  <div class="sizes">
+    <button class="size" type="button" data-size="small"><span class="badge">S</span>Small</button>
+    <button class="size" type="button" data-size="medium"><span class="badge">M</span>Medium</button>
+    <button class="size" type="button" data-size="large"><span class="badge">L</span>Large</button>
+    <button class="size" type="button" data-size="xl"><span class="badge">XL</span>X-Large</button>
+  </div>
+</div>
+
 <script src="tiles.js"></script>
 <script src="layouts.js"></script>
 <script>
@@ -95,12 +198,16 @@
   const STEP_X = 43;   // px between tile columns (tile width + 3px gap)
   const STEP_Y = 55;   // px between tile rows
   const EDGE = 5;   // px of tile edge visible at the bottom right (same as --edge-size)
-  const LAYER_SHIFT = EDGE;   // px each layer moves up and left
+  const LAYER_SHIFT = 8;   // px each layer moves up and left (more than the edge, so lower sides peek out)
   const PAD = 8;   // free space around the board
 
   const boardEl = document.getElementById('board');
   let layoutKey = 'medium';
-  let tiles = [];   // { x, y, z, kind, face, el }
+  let tiles = [];   // { x, y, z, kind, face, el, above, left, right, removed }
+  let selected = -1;   // index of the selected tile, -1 = none
+  let moves = [];   // removed pairs in order, for undo
+  let gameId = 0;   // changes with every new game, so pending timers can tell they are outdated
+  let solution = [];   // TEMPORARY (for the #win test shortcut): the pair order the deal was built from
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -110,39 +217,373 @@
     return a;
   }
 
-  // step 1: random faces only, the solvable deal comes later
-  function randomFaces(count) {
-    const kinds = shuffle(TILE_KINDS.slice()).slice(0, count / 4);
-    const list = [];
-    kinds.forEach(k => kindFaces(k).forEach(f => list.push({ kind: k, face: f })));
-    return shuffle(list);
+  // ---------- solvable deal ----------
+  // Built backwards: starting from the full layout, take away two random tiles that are free at that
+  // moment, until the board is empty. Playing those pairs in the same order clears the board, so every
+  // deal has at least one solution. If the take-away gets stuck, it starts over.
+  function dealSolvable() {
+    const n = tiles.length;
+    let pairs = null;
+    for (let tries = 0; !pairs; tries++) {
+      const gone = new Array(n).fill(false);
+      const order = [];
+      for (let left = n; left > 0; left -= 2) {
+        const free = [];
+        for (let i = 0; i < n; i++) if (!gone[i] && freeIn(i, gone)) free.push(i);
+        if (free.length < 2) break;
+        shuffle(free);
+        gone[free[0]] = gone[free[1]] = true;
+        order.push([free[0], free[1]]);
+      }
+      if (order.length === n / 2) pairs = order;
+      solution = pairs || solution;
+      if (tries > 200) throw new Error('no deal found');
+    }
+    // each kind has 4 tiles = 2 pairs
+    const kinds = shuffle(TILE_KINDS.slice()).slice(0, n / 4);
+    const pairKinds = shuffle(kinds.concat(kinds));
+    const faces = {};
+    kinds.forEach(k => { faces[k] = shuffle(kindFaces(k).slice()); });
+    pairs.forEach(([a, b], p) => {
+      const k = pairKinds[p];
+      tiles[a].kind = tiles[b].kind = k;
+      tiles[a].face = faces[k].pop();
+      tiles[b].face = faces[k].pop();
+    });
   }
 
-  function buildBoard() {
+  // saved: a validated save from loadGame, or nothing for a new deal
+  function buildBoard(saved) {
     const layout = LAYOUTS[layoutKey];
-    const faces = randomFaces(layout.tiles.length);
     const maxZ = Math.max(...layout.tiles.map(t => t[2]));
     const off = maxZ * LAYER_SHIFT;
+    tiles = layout.tiles.map(([x, y, z]) => ({ x, y, z, kind: '', face: '', el: null, removed: false }));
+    findNeighbors();
+    if (saved && !replayOk(saved)) saved = null;
+    if (saved) {
+      saved.faces.forEach((f, i) => { tiles[i].face = f; tiles[i].kind = kindOf(f); });
+    } else {
+      dealSolvable();
+    }
+    selected = -1;
+    moves = [];
+    gameId++;
+    hideOverlay();
+    stopConfetti();
     let w = 0, h = 0;
     boardEl.innerHTML = '';
-    tiles = layout.tiles.map(([x, y, z], i) => {
+    tiles.forEach((t, i) => {
       const el = document.createElement('div');
       el.className = 'tile';
       el.dataset.i = i;
-      const left = PAD + off + x * STEP_X - z * LAYER_SHIFT;
-      const top = PAD + off + y * STEP_Y - z * LAYER_SHIFT;
+      const left = PAD + off + t.x * STEP_X - t.z * LAYER_SHIFT;
+      const top = PAD + off + t.y * STEP_Y - t.z * LAYER_SHIFT;
       el.style.left = left + 'px';
       el.style.top = top + 'px';
-      el.style.zIndex = z * 10000 + Math.round(y * 2) * 100 + Math.round(x * 2);   // higher layers on top, then rows and columns
-      el.innerHTML = `<svg viewBox="0 0 40 52"><use href="#mj-${faces[i].face}"/></svg>`;
+      el.style.zIndex = t.z * 10000 + Math.round(t.y * 2) * 100 + Math.round(t.x * 2);   // higher layers on top, then rows and columns
+      el.innerHTML = `<svg viewBox="0 0 40 52"><use href="#mj-${t.face}"/></svg>`;
       boardEl.appendChild(el);
+      t.el = el;
       w = Math.max(w, left + 40 + EDGE + PAD);
       h = Math.max(h, top + 52 + EDGE + PAD);
-      return { x, y, z, kind: faces[i].kind, face: faces[i].face, el };
     });
     boardEl.style.width = w + 'px';
     boardEl.style.height = h + 'px';
     fitView();
+    if (saved) {
+      saved.moves.forEach(([a, b]) => quickRemove(a, b));
+      checkEnd();   // shows the end message again if the game was over
+    }
+    saveGame();
+  }
+
+  // removes a pair without animation (resume and test shortcuts)
+  function quickRemove(a, b) {
+    [a, b].forEach(i => { tiles[i].removed = true; tiles[i].el.classList.add('removed'); });
+    moves.push([a, b]);
+  }
+
+  // ---------- rules: which tiles are free ----------
+  // Tiles overlap when they are less than one tile apart in both directions (half offsets allowed).
+  function findNeighbors() {
+    const near = (a, b) => Math.abs(a - b) < 0.99;
+    tiles.forEach(t => {
+      t.above = [];
+      t.left = [];
+      t.right = [];
+      tiles.forEach((o, j) => {
+        if (o === t) return;
+        if (o.z > t.z && near(o.x, t.x) && near(o.y, t.y)) t.above.push(j);
+        else if (o.z === t.z && near(o.y, t.y)) {
+          if (Math.abs(o.x - (t.x - 1)) < 0.01) t.left.push(j);
+          if (Math.abs(o.x - (t.x + 1)) < 0.01) t.right.push(j);
+        }
+      });
+    });
+  }
+
+  // free: nothing on top, and the left or the right side open. gone[j] tells whether tile j is off the board.
+  function freeIn(i, gone) {
+    const t = tiles[i];
+    const off = j => gone[j];
+    return t.above.every(off) && (t.left.every(off) || t.right.every(off));
+  }
+
+  function isFree(i) {
+    return !tiles[i].removed && freeIn(i, tiles.map(t => t.removed));
+  }
+
+  // ---------- input: select and match ----------
+  function select(i) {
+    if (selected >= 0) tiles[selected].el.classList.remove('sel');
+    selected = i;
+    if (i >= 0) tiles[i].el.classList.add('sel');
+  }
+
+  function flashBlocked(i) {
+    const el = tiles[i].el;
+    el.classList.remove('blocked');
+    void el.offsetWidth;   // restart the animation on repeated taps
+    el.classList.add('blocked');
+  }
+
+  function removeTile(i) {
+    const t = tiles[i];
+    t.removed = true;
+    t.el.classList.remove('sel');
+    t.el.classList.add('gone');
+  }
+
+  function tapTile(i) {
+    if (i < 0) { select(-1); return; }   // empty space
+    if (tiles[i].removed) return;
+    if (!isFree(i)) { flashBlocked(i); return; }
+    if (i === selected) { select(-1); return; }
+    if (selected >= 0 && tiles[selected].kind === tiles[i].kind) {
+      const a = selected;
+      select(-1);
+      removeTile(a);
+      removeTile(i);
+      moves.push([a, i]);
+      saveGame();
+      if (tiles.every(t => t.removed)) launchConfetti();
+      checkEnd();
+      return;
+    }
+    select(i);
+  }
+
+  boardEl.addEventListener('animationend', e => {
+    const el = e.target;
+    if (e.animationName === 'gone') el.classList.replace('gone', 'removed');
+    if (e.animationName === 'blocked') el.classList.remove('blocked');
+    if (e.animationName === 'back') el.classList.remove('back');
+  });
+
+  // ---------- undo and end of game ----------
+  function restoreTile(i) {
+    const t = tiles[i];
+    t.removed = false;
+    t.el.classList.remove('gone', 'removed', 'sel');
+    t.el.classList.add('back');
+  }
+
+  function undo() {
+    if (!moves.length) return;
+    hideOverlay();
+    select(-1);
+    const [a, b] = moves.pop();
+    restoreTile(a);
+    restoreTile(b);
+    saveGame();
+  }
+
+  // true if two free tiles of the same kind are on the board
+  function hasMove() {
+    const gone = tiles.map(t => t.removed);
+    const seen = new Set();
+    for (let i = 0; i < tiles.length; i++) {
+      if (gone[i] || !freeIn(i, gone)) continue;
+      if (seen.has(tiles[i].kind)) return true;
+      seen.add(tiles[i].kind);
+    }
+    return false;
+  }
+
+  function checkEnd() {
+    const left = tiles.filter(t => !t.removed).length;
+    if (left && hasMove()) return;
+    const g = gameId, h = moves.length;
+    setTimeout(() => {
+      if (g !== gameId || h !== moves.length) return;   // an undo or a new game came first
+      showOverlay(left ? 'stuck' : 'won');
+    }, 350);   // let the last pair fade out first
+  }
+
+  const overlayEl = document.getElementById('overlay');
+
+  function showOverlay(kind) {
+    document.getElementById('ovText').textContent = kind === 'won' ? 'Cleared' : 'No moves left';
+    document.getElementById('ovUndo').hidden = kind === 'won';
+    overlayEl.dataset.kind = kind;
+    overlayEl.hidden = false;
+  }
+
+  function hideOverlay() {
+    overlayEl.hidden = true;
+  }
+
+  overlayEl.addEventListener('click', e => { if (e.target === overlayEl) hideOverlay(); });
+  document.getElementById('ovUndo').addEventListener('click', undo);
+  document.getElementById('ovNew').addEventListener('click', () => buildBoard());
+  document.getElementById('undoBtn').addEventListener('click', undo);
+
+  // ---------- size menu ----------
+  const menuEl = document.getElementById('menu');
+
+  function openMenu() {
+    menuEl.querySelectorAll('.size').forEach(b => b.classList.toggle('active', b.dataset.size === layoutKey));
+    menuEl.hidden = false;
+  }
+
+  function closeMenu() {
+    menuEl.hidden = true;
+  }
+
+  document.getElementById('menuBtn').addEventListener('click', openMenu);
+  menuEl.addEventListener('click', e => { if (e.target === menuEl) closeMenu(); });
+  menuEl.querySelectorAll('.size').forEach(b => {
+    b.addEventListener('click', () => {
+      layoutKey = b.dataset.size;   // the same size again also starts a new game
+      closeMenu();
+      buildBoard();
+    });
+  });
+
+  // ---------- win confetti: round confetti, leaves and petals burst from the center, then drift down slowly ----------
+  const confettiEl = document.getElementById('confetti');
+  const CONFETTI_COUNT = 100;
+  let confettiFrame = null;
+
+  function launchConfetti() {
+    stopConfetti();
+    const ctx = confettiEl.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const W = window.innerWidth, H = window.innerHeight;
+    confettiEl.width = W * dpr;
+    confettiEl.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const kinds = [
+      { type: 'dot', colors: ['#c0392b', '#2e8b57', '#2a6fb0'] },
+      { type: 'leaf', colors: ['#2e8b57', '#2a6fb0'] },
+      { type: 'petal', colors: ['#d4537e', '#f0a3bd'] }
+    ];
+    const parts = [];
+    for (let i = 0; i < CONFETTI_COUNT; i++) {
+      const k = kinds[i % kinds.length];
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1;   // mostly upward
+      const speed = 7 + Math.random() * 9;   // fast enough to reach the upper part of the screen
+      parts.push({
+        type: k.type, color: k.colors[Math.floor(Math.random() * k.colors.length)],
+        x: W / 2, y: H * 0.45,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        rot: Math.random() * Math.PI * 2, spin: (Math.random() - 0.5) * 0.3,
+        size: 0.8 + Math.random() * 0.6, sway: Math.random() * Math.PI * 2
+      });
+    }
+    let last = performance.now();
+    const step = now => {
+      const d = Math.min((now - last) / 16.7, 3);   // frames passed, so speed does not depend on the refresh rate
+      last = now;
+      ctx.clearRect(0, 0, W, H);
+      let alive = 0;
+      parts.forEach(p => {
+        p.vy += 0.22 * d;
+        p.vx *= Math.pow(0.955, d);   // sideways speed fades fast, so pieces stay on screen
+        p.vy *= Math.pow(0.985, d);
+        // after the burst everything drifts down slowly; leaves and petals also sway
+        p.sway += 0.06 * d;
+        p.vy = Math.min(p.vy, p.type === 'dot' ? 1.4 : 0.95);
+        p.x += (p.vx + Math.sin(p.sway) * (p.type === 'dot' ? 0.4 : 1)) * d;
+        p.y += p.vy * d;
+        p.rot += p.spin * d * (p.vy < 2 ? 0.4 : 1);   // slower spin while drifting
+        if (p.y > H + 30) return;
+        alive++;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.scale(p.size, p.size);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        if (p.type === 'dot') {
+          ctx.arc(0, 0, 5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.type === 'leaf') {
+          ctx.ellipse(0, 0, 3.5, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#f0e8da';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, -6);
+          ctx.lineTo(0, 6);
+          ctx.stroke();
+        } else {
+          ctx.moveTo(0, -7);
+          ctx.bezierCurveTo(6, -4, 5, 5, 0, 7);
+          ctx.bezierCurveTo(-5, 5, -6, -4, 0, -7);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+      confettiFrame = alive ? requestAnimationFrame(step) : null;
+      if (!alive) ctx.clearRect(0, 0, W, H);
+    };
+    confettiFrame = requestAnimationFrame(step);
+  }
+
+  function stopConfetti() {
+    if (confettiFrame) cancelAnimationFrame(confettiFrame);
+    confettiFrame = null;
+    const ctx = confettiEl.getContext('2d');
+    ctx.clearRect(0, 0, confettiEl.width, confettiEl.height);
+  }
+
+  // ---------- save and resume ----------
+  const SAVE_KEY = 'mahjong-game';
+
+  function saveGame() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ layout: layoutKey, faces: tiles.map(t => t.face), moves }));
+    } catch (e) {}
+  }
+
+  // basic shape checks; replayOk checks the moves once the board exists
+  function loadGame() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
+    if (!s || typeof s !== 'object' || !Object.hasOwn(LAYOUTS, s.layout)) return null;
+    const n = LAYOUTS[s.layout].tiles.length;
+    if (!Array.isArray(s.faces) || s.faces.length !== n) return null;
+    if (!s.faces.every(f => typeof f === 'string' && Object.hasOwn(TILE_FACES, f))) return null;
+    const byKind = {};
+    s.faces.forEach(f => { (byKind[kindOf(f)] = byKind[kindOf(f)] || []).push(f); });
+    for (const k in byKind) {
+      if (byKind[k].sort().join() !== kindFaces(k).slice().sort().join()) return null;   // every kind exactly 4 times
+    }
+    if (!Array.isArray(s.moves) || s.moves.length > n / 2) return null;
+    if (!s.moves.every(m => Array.isArray(m) && m.length === 2 && m.every(i => Number.isInteger(i) && i >= 0 && i < n))) return null;
+    return s;
+  }
+
+  // every saved pair must have been a legal match at its turn
+  function replayOk(s) {
+    const gone = tiles.map(() => false);
+    for (const [a, b] of s.moves) {
+      if (a === b || gone[a] || gone[b] || kindOf(s.faces[a]) !== kindOf(s.faces[b])) return false;
+      if (!freeIn(a, gone) || !freeIn(b, gone)) return false;
+      gone[a] = gone[b] = true;
+    }
+    return true;
   }
 
   // ---------- view: drag = pan, pinch = zoom ----------
@@ -158,6 +599,7 @@
   let moved = false;   // true once a touch became a pan or pinch
   let inertia = null;
   let samples = [];   // recent finger positions, to measure the speed on release
+  let press = null;   // { id, i }: the touch that may become a tap, i = tile index or -1 for empty space
 
   function applyView() {
     const bw = boardEl.offsetWidth * view.s, bh = boardEl.offsetHeight * view.s;
@@ -254,6 +696,8 @@
     if (pointers.size === 1) {
       moved = false;
       startPan(pointers.get(e.pointerId));
+      const el = e.target.closest('.tile');
+      press = { id: e.pointerId, i: el ? Number(el.dataset.i) : -1 };
     } else {
       moved = true;
       startPinch();
@@ -288,6 +732,8 @@
   function release(e, allowSlide) {
     if (!pointers.has(e.pointerId)) return;
     const wasPan = allowSlide && moved && gesture && gesture.type === 'pan' && gesture.id === e.pointerId;
+    const tap = allowSlide && !moved && press && press.id === e.pointerId ? press.i : null;
+    press = null;
     pointers.delete(e.pointerId);
     if (pointers.size === 0) {
       gesture = null;
@@ -295,6 +741,7 @@
     } else {
       startPan([...pointers.values()][0]);   // one finger left after a pinch: keep panning with it
     }
+    if (tap !== null) tapTile(tap);
   }
 
   window.addEventListener('pointerup', e => release(e, true));
@@ -331,19 +778,47 @@
 
   window.addEventListener('popstate', () => {
     guardCount = Math.max(0, guardCount - 1);
+    closeMenu();
+    hideOverlay();
   });
+
+  // ---------- TEMPORARY test shortcuts ----------
+  // #win: new game with only the last pair left
+  // #lose: new game played until no moves are left
+  function testShortcut(k) {
+    if (k === 'win') {
+      buildBoard();
+      solution.slice(0, -1).forEach(([a, b]) => quickRemove(a, b));
+      saveGame();
+    }
+    if (k === 'lose') {
+      for (let tries = 0; tries < 50; tries++) {
+        buildBoard();
+        for (;;) {
+          const gone = tiles.map(t => t.removed);
+          const free = tiles.map((t, i) => i).filter(i => !gone[i] && freeIn(i, gone));
+          shuffle(free);
+          let pair = null;
+          for (const a of free) {
+            const b = free.find(c => c !== a && tiles[c].kind === tiles[a].kind);
+            if (b !== undefined) { pair = [a, b]; break; }
+          }
+          if (!pair) break;
+          quickRemove(pair[0], pair[1]);
+        }
+        if (tiles.some(t => !t.removed)) { saveGame(); checkEnd(); return; }
+      }
+    }
+  }
+
+  window.addEventListener('hashchange', () => testShortcut(location.hash.slice(1)));
 
   // ---------- start ----------
-  // TEMPORARY test shortcut: #small, #medium, #large or #xl in the URL picks the layout
-  const hashKey = location.hash.slice(1);
-  if (LAYOUTS[hashKey]) layoutKey = hashKey;
-  window.addEventListener('hashchange', () => {
-    const k = location.hash.slice(1);
-    if (LAYOUTS[k]) { layoutKey = k; buildBoard(); }
-  });
-
   buildTileSprite();
-  buildBoard();
+  const savedGame = loadGame();
+  if (savedGame) layoutKey = savedGame.layout;
+  buildBoard(savedGame);
+  testShortcut(location.hash.slice(1));
 </script>
 <script>
   if ('serviceWorker' in navigator) {
