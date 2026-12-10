@@ -41,10 +41,6 @@
       transform-origin: 0 0;
       background: #1E1415;
     }
-    /* --sc: the slot's scale, so the border stays 1.5px on screen */
-    .slot.done {
-      box-shadow: inset 0 0 0 calc(1.5px / var(--sc, 1)) rgba(224, 169, 74, 0.7);
-    }
 
     .card {
       position: absolute;
@@ -125,34 +121,7 @@
       background: rgba(0, 0, 0, 0.35);
     }
     .overlay[hidden] { display: none; }
-    #fx {
-      position: absolute;
-      inset: 0;
-      overflow: hidden;
-      pointer-events: none;
-    }
-    .fxc {
-      position: absolute;
-      left: 0;
-      top: 0;
-      visibility: hidden;
-      will-change: transform;
-    }
-    .fxc .face {
-      position: absolute;
-      inset: 0;
-    }
-    .fxc .back { display: none; }
-    .fxc.down .front { display: none; }
-    .fxc.down .back { display: block; }
-    .fxc svg {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
     .overlay .panel {
-      position: relative;
-      z-index: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -183,65 +152,10 @@
       color: #D1C9CA;
     }
     #win p {
-      position: relative;
-      overflow: hidden;
-      padding: 7px 21px;
-      font-size: 28px;
+      padding: 6px 18px;
       border: 2px solid #E0A94A;
       border-radius: 12px;
       color: #E0A94A;
-    }
-    /* "You won": the panel pops up, the letters pop in one after another
-       and keep bobbing in a wave, a shine sweeps across now and then.
-       The animations restart every time the overlay is shown. */
-    #win .panel {
-      gap: 20px;
-      padding: 30px 40px;
-      animation: winPanel 300ms ease-out both;
-    }
-    #win .wl {
-      display: inline-block;
-      animation: winLetter 450ms cubic-bezier(0.3, 1.6, 0.5, 1) both,
-        winBob 1.6s ease-in-out infinite;
-      animation-delay: calc(var(--i) * 70ms), calc(700ms + var(--i) * 110ms);
-    }
-    #win .wl.sp { width: 0.3em; }
-    #win p::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 0;
-      width: 35%;
-      background: linear-gradient(100deg, transparent, rgba(255, 243, 214, 0.4), transparent);
-      transform: translateX(-150%) skewX(-20deg);
-      animation: winShine 3.2s ease-in-out 1s infinite;
-    }
-    #win .btn {
-      animation: winFade 350ms ease-out 650ms both;
-    }
-    @keyframes winPanel {
-      0% { transform: scale(0.6); }
-      70% { transform: scale(1.05); }
-      100% { transform: scale(1); }
-    }
-    @keyframes winLetter {
-      0% { transform: translateY(14px) scale(0); opacity: 0; }
-      60% { transform: translateY(-4px) scale(1.25); opacity: 1; }
-      100% { transform: translateY(0) scale(1); opacity: 1; }
-    }
-    @keyframes winBob {
-      0%, 100% { transform: translateY(0); }
-      25% { transform: translateY(-3px); }
-      75% { transform: translateY(3px); }
-    }
-    @keyframes winShine {
-      0% { transform: translateX(-150%) skewX(-20deg); }
-      35%, 100% { transform: translateX(350%) skewX(-20deg); }
-    }
-    @keyframes winFade {
-      0% { transform: translateY(8px); opacity: 0; }
-      100% { transform: translateY(0); opacity: 1; }
     }
     #noMoves {
       padding: 7px 16px;
@@ -278,9 +192,8 @@
   </nav>
 
   <div id="win" class="overlay" hidden>
-    <div id="fx"></div>
     <div class="panel">
-      <p aria-label="You won"><span class="wl" style="--i:0">Y</span><span class="wl" style="--i:1">o</span><span class="wl" style="--i:2">u</span><span class="wl sp" style="--i:3"></span><span class="wl" style="--i:4">w</span><span class="wl" style="--i:5">o</span><span class="wl" style="--i:6">n</span></p>
+      <p>You won</p>
       <button id="newGameBtn" class="btn">New game</button>
     </div>
   </div>
@@ -406,7 +319,6 @@
     }
 
     function newGame() {
-      stopFx();
       winEl.hidden = true;
       deal(nextSeed());
       undoStack = [];
@@ -509,7 +421,6 @@
       };
       make('stock');
       make('done');
-      slotEls.done.classList.add('done');
       for (let c = 0; c < 10; c++) make('t' + c);
     }
 
@@ -532,14 +443,9 @@
         downOff: ch * 0.08,
         upOff: ch * 0.25,
         stockFan: cw * hs * 0.22,
-        // run pile: one wide slot that holds all 8 runs, fanned
-        doneW: cw * hs * (1 + 7 * 0.24)
+        doneFan: cw * hs * 0.24,
+        doneX: w - pad - cw * hs
       };
-      M.doneX = w - pad - M.doneW;
-      // runs fit inside the 1.5px gold frame with 0.5px to spare
-      M.doneIn = 2;
-      M.doneS = hs * (1 - 2 * M.doneIn / (ch * hs));
-      M.doneStep = (M.doneW - 2 * M.doneIn - cw * M.doneS) / 7;
       M.rowH = (M.h - M.tabY - pad) / 2;
     }
 
@@ -555,13 +461,10 @@
       el.style.zIndex = z;
     }
 
-    // wide: width on screen, for a slot wider than a card
-    function placeSlot(key, x, y, sc, wide) {
+    function placeSlot(key, x, y, sc) {
       const el = slotEls[key];
       place(el, x, y, 0, sc);
-      if (wide) el.style.width = wide / (sc || 1) + 'px';
       el.style.borderRadius = M.radius + 'px';
-      el.style.setProperty('--sc', sc || 1);
     }
 
     function placeCard(card, x, y, z, sc = 1) {
@@ -581,7 +484,7 @@
     function render() {
       measure();
       placeSlot('stock', colX(0), M.topY, M.hs);
-      placeSlot('done', M.doneX, M.topY, M.hs, M.doneW);
+      placeSlot('done', M.doneX, M.topY, M.hs);
       for (let c = 0; c < 10; c++) placeSlot('t' + c, colX(c), colY(c));
 
       // stock: one fanned back per remaining deal, the next deal on the right
@@ -589,13 +492,10 @@
         p.forEach((card, i) => placeCard(card, colX(0) + d * M.stockFan, M.topY, 10 + d * 10 + i, M.hs));
       });
 
-      // completed runs: the newest at the right end of the run slot, the
-      // earlier ones fanned to its left
+      // completed runs: fanned to the left of the slot, the newest on the right
       const n = state.done.length;
-      const right = M.doneX + M.doneW - M.doneIn - M.cw * M.doneS;
       state.done.forEach((p, r) => {
-        p.forEach((card, i) => placeCard(card, right - (n - 1 - r) * M.doneStep, M.topY + M.doneIn,
-          10 + r * 13 + i, M.doneS));
+        p.forEach((card, i) => placeCard(card, M.doneX - (n - 1 - r) * M.doneFan, M.topY, 10 + r * 13 + i, M.hs));
       });
 
       state.tab.forEach((p, c) => {
@@ -820,34 +720,73 @@
     }
 
     // ---------- stuck detection ----------
-    // With the stock empty, only moves that make progress count: a run that
-    // reveals a face-down card, empties its column, or joins a card of its suit,
-    // and part of a run that joins a card of its suit when the run it ends up
-    // in is longer than the one it left (moving it back would not be).
-    // Other moves could just go back and forth.
+    // Only checked once the stock is empty. A small search tries sequences of
+    // moves and looks for real progress: a completed run, a revealed face-down
+    // card, or a new same-suit link. Moves that only shuffle cards around
+    // without ever leading there don't count. If the search gets too big, the
+    // game is assumed not to be stuck, so the hint never shows by mistake.
 
-    function hasProgressMove() {
+    const SEARCH_MAX = 3000;
+    const SUIT_NUM = { S: 0, H: 1, C: 2, D: 3 };
+    let stuckKey = '';
+    let stuckValue = false;
+
+    // card b sits on card a as part of a same-suit run (card = suit * 13 + rank - 1)
+    const linked = (a, b) => a === b + 1 && b % 13 !== 12;
+
+    function progressScore(cols, downs, done) {
+      let v = done * 1000;
       for (let c = 0; c < 10; c++) {
-        const p = state.tab[c];
-        if (!p.length) continue;
-        let i = p.length - 1;
-        while (i > 0 && isRun(p, i - 1)) i--;
-        const reveals = i > 0 && !p[i - 1].up;
-        for (let d = 0; d < 10; d++) {
-          if (d === c) continue;
-          const q = state.tab[d];
-          const top = last(q);
-          if (!top) {
-            if (reveals) return true;
-            continue;
-          }
-          const j = i + p[i].rank - (top.rank - 1);
-          if (j < i || j >= p.length) continue;
-          if (j === i && (reveals || i === 0 || top.suit === p[i].suit)) return true;
-          if (j > i && top.suit === p[j].suit) {
-            let k = q.length - 1;
-            while (k > 0 && isRun(q, k - 1)) k--;
-            if (q.length - k + p.length - j > p.length - i) return true;
+        v -= downs[c] * 100;
+        const p = cols[c];
+        for (let i = downs[c] + 1; i < p.length; i++) if (linked(p[i - 1], p[i])) v++;
+      }
+      return v;
+    }
+
+    function hasProgress() {
+      const start = {
+        cols: state.tab.map((p) => p.map((card) => SUIT_NUM[card.suit] * 13 + card.rank - 1)),
+        downs: state.tab.map((p) => p.filter((card) => !card.up).length),
+        done: 0
+      };
+      const base = progressScore(start.cols, start.downs, 0);
+      const key = (n) => n.cols.map((p, c) => n.downs[c] + ':' + p.join(',')).sort().join('|');
+      const seen = new Set([key(start)]);
+      const queue = [start];
+      while (queue.length) {
+        const n = queue.shift();
+        const empty = n.cols.findIndex((p) => !p.length);
+        for (let from = 0; from < 10; from++) {
+          const p = n.cols[from];
+          if (!p.length) continue;
+          let i = p.length - 1;
+          while (i > n.downs[from] && linked(p[i - 1], p[i])) i--;
+          for (let at = i; at < p.length; at++) {
+            for (let to = 0; to < 10; to++) {
+              if (to === from) continue;
+              const q = n.cols[to];
+              if (q.length ? q[q.length - 1] % 13 !== p[at] % 13 + 1 : (to !== empty || at === 0)) continue;
+              const cols = n.cols.map((x) => x.slice());
+              const downs = n.downs.slice();
+              cols[to].push(...cols[from].splice(at));
+              if (downs[from] > 0 && downs[from] === cols[from].length) downs[from]--;
+              let done = n.done;
+              const r = cols[to];
+              if (r.length >= 13 && r.length - 13 >= downs[to] && r[r.length - 1] % 13 === 0 &&
+                r.slice(-13).every((card, k, a) => k === 0 || linked(a[k - 1], card))) {
+                r.length -= 13;
+                done++;
+                if (downs[to] > 0 && downs[to] === r.length) downs[to]--;
+              }
+              const next = { cols, downs, done };
+              if (progressScore(cols, downs, done) > base) return true;
+              const k = key(next);
+              if (seen.has(k)) continue;
+              if (seen.size >= SEARCH_MAX) return true;
+              seen.add(k);
+              queue.push(next);
+            }
           }
         }
       }
@@ -855,115 +794,41 @@
     }
 
     function isStuck() {
-      return !isWon() && !state.stock.length && !hasProgressMove();
+      if (isWon() || state.stock.length) return false;
+      const k = state.tab.map((p) => p.map((card) => card.id + (card.up ? '+' : '-')).join(',')).join('|');
+      if (k !== stuckKey) {
+        stuckKey = k;
+        stuckValue = !hasProgress();
+      }
+      return stuckValue;
     }
 
     function showWin() {
+      busy = true;
       updateBar();
-      winEl.hidden = false;
-      startFx();
-    }
-
-    // ---------- win fountain ----------
-    // Cards shoot out from behind the "You won" panel in all directions,
-    // flip and spin while they fly, fall with gravity and leave the screen.
-    // New cards keep coming until the next game starts.
-
-    const fxEl = document.getElementById('fx');
-    const FX_MAX = 30;
-    const FX_SPAWN = 110;
-    const fxCards = [];
-    let fxFrame = 0;
-    let fxLast = 0;
-    let fxSpawnAt = 0;
-    let fxW = 0;
-    let fxH = 0;
-    let fxCw = 0;
-
-    function makeFxCard() {
-      const el = document.createElement('div');
-      el.className = 'fxc';
-      const suit = SUITS[Math.floor(Math.random() * 4)];
-      const rank = 1 + Math.floor(Math.random() * 13);
-      el.innerHTML = `<div class="face front">${cardFaceSVG(suit, rank)}</div>` +
-        `<div class="face back">${cardBackSVG()}</div>`;
-      fxEl.appendChild(el);
-      return { el, live: false, down: false };
-    }
-
-    // speeds in px/s, scaled to the screen height
-    function launchFx(p) {
-      const a = Math.random() * Math.PI * 2;
-      const s = fxH * (0.35 + Math.random() * 0.4);
-      p.x = fxW / 2;
-      p.y = fxH / 2;
-      p.vx = Math.cos(a) * s * 0.8;
-      p.vy = Math.sin(a) * s - fxH * 0.45;
-      p.r = Math.random() * 360;
-      p.vr = (Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 140);
-      p.f = Math.random() * Math.PI * 2;
-      p.vf = (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 5);
-      p.age = 0;
-      p.live = true;
-      p.el.style.visibility = 'visible';
-    }
-
-    function fxStep(t) {
-      const dt = Math.min(0.05, Math.max(0, (t - fxLast) / 1000));
-      fxLast = t;
-      if (t >= fxSpawnAt) {
-        const free = fxCards.find((p) => !p.live);
-        if (free) launchFx(free);
-        fxSpawnAt = t + FX_SPAWN;
-      }
-      const ch = fxCw * 1.4;
-      for (const p of fxCards) {
-        if (!p.live) continue;
-        p.age += dt;
-        p.vy += fxH * 0.9 * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.r += p.vr * dt;
-        p.f += p.vf * dt;
-        if (p.y > fxH + ch || p.x < -ch || p.x > fxW + ch) {
-          p.live = false;
-          p.el.style.visibility = 'hidden';
-          continue;
-        }
-        const flip = Math.cos(p.f);
-        const down = flip < 0;
-        if (down !== p.down) {
-          p.down = down;
-          p.el.classList.toggle('down', down);
-        }
-        const grow = Math.min(1, 0.5 + p.age * 2);
-        p.el.style.transform = `translate(${p.x - fxCw / 2}px, ${p.y - ch / 2}px) ` +
-          `rotate(${p.r}deg) scale(${grow}) scaleX(${Math.abs(flip)})`;
-      }
-      fxFrame = requestAnimationFrame(fxStep);
-    }
-
-    function startFx() {
-      while (fxCards.length < FX_MAX) fxCards.push(makeFxCard());
-      fxW = fxEl.clientWidth;
-      fxH = fxEl.clientHeight;
-      fxCw = Math.min(fxW * 0.15, 72);
-      for (const p of fxCards) {
-        p.el.style.width = fxCw + 'px';
-        p.el.style.height = fxCw * 1.4 + 'px';
-      }
-      cancelAnimationFrame(fxFrame);
-      fxLast = performance.now();
-      fxSpawnAt = 0;
-      fxFrame = requestAnimationFrame(fxStep);
-    }
-
-    function stopFx() {
-      cancelAnimationFrame(fxFrame);
-      for (const p of fxCards) {
-        p.live = false;
-        p.el.style.visibility = 'hidden';
-      }
+      state.done.forEach((p, i) => {
+        const el = cardEls[last(p).id];
+        const inner = el.firstElementChild;
+        const d = i * 120;
+        inner.animate([
+          { transform: 'scaleX(1)', easing: 'ease-in' },
+          { transform: 'scaleX(0)', easing: 'ease-out', offset: 0.25 },
+          { transform: 'scaleX(1)', easing: 'ease-in', offset: 0.5 },
+          { transform: 'scaleX(0)', easing: 'ease-out', offset: 0.75 },
+          { transform: 'scaleX(1)' }
+        ], { duration: 700, delay: d });
+        setTimeout(() => el.classList.add('down'), d + 175);
+        setTimeout(() => el.classList.remove('down'), d + 525);
+        inner.animate([
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.12)' },
+          { transform: 'scale(1)' }
+        ], { duration: 350, delay: d + 750, easing: 'ease-in-out' });
+      });
+      setTimeout(() => {
+        winEl.hidden = false;
+        busy = false;
+      }, 7 * 120 + 750 + 350 + 150);
     }
 
     async function dealRow() {
