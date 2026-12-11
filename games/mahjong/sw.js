@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mahjong-v2';
+const CACHE_NAME = 'mahjong-v3';
 const FILES = [
   '/',
   '/index.html',

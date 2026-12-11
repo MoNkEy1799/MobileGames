@@ -207,7 +207,8 @@
   const PAD = 8;   // free space around the board
 
   const boardEl = document.getElementById('board');
-  let layoutKey = 'medium';
+  let sizeKey = 'medium';   // chosen size
+  let layoutKey = SIZES.medium.layouts[0];   // layout of the current game, one of the size's layouts
   let tiles = [];   // { x, y, z, kind, face, el, above, left, right, removed }
   let selected = -1;   // index of the selected tile, -1 = none
   let moves = [];   // removed pairs in order, for undo
@@ -285,6 +286,14 @@
       if (ok) return result;
     }
     return null;
+  }
+
+  // new game of a size on one of its layouts, picked at random but never the one just played
+  function newGame(size) {
+    const options = SIZES[size].layouts.filter(k => !(size === sizeKey && k === layoutKey));
+    sizeKey = size;
+    layoutKey = options[Math.floor(Math.random() * options.length)];
+    buildBoard();
   }
 
   // saved: a validated save from loadGame, or nothing for a new deal
@@ -466,14 +475,14 @@
   }
 
   overlayEl.addEventListener('click', e => { if (e.target === overlayEl) overlayEl.hidden = true; });
-  document.getElementById('ovNew').addEventListener('click', () => buildBoard());
+  document.getElementById('ovNew').addEventListener('click', () => newGame(sizeKey));
   document.getElementById('undoBtn').addEventListener('click', undo);
 
   // ---------- size menu ----------
   const menuEl = document.getElementById('menu');
 
   function openMenu() {
-    menuEl.querySelectorAll('.size').forEach(b => b.classList.toggle('active', b.dataset.size === layoutKey));
+    menuEl.querySelectorAll('.size').forEach(b => b.classList.toggle('active', b.dataset.size === sizeKey));
     menuEl.hidden = false;
   }
 
@@ -485,9 +494,8 @@
   menuEl.addEventListener('click', e => { if (e.target === menuEl) closeMenu(); });
   menuEl.querySelectorAll('.size').forEach(b => {
     b.addEventListener('click', () => {
-      layoutKey = b.dataset.size;   // the same size again also starts a new game
       closeMenu();
-      buildBoard();
+      newGame(b.dataset.size);   // the same size again also starts a new game
     });
   });
 
@@ -584,7 +592,7 @@
 
   function saveGame() {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ layout: layoutKey, faces: tiles.map(t => t.face), moves }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ size: sizeKey, layout: layoutKey, faces: tiles.map(t => t.face), moves }));
     } catch (e) {}
   }
 
@@ -592,7 +600,7 @@
   function loadGame() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
-    if (!s || typeof s !== 'object' || !Object.hasOwn(LAYOUTS, s.layout)) return null;
+    if (!s || typeof s !== 'object' || !Object.hasOwn(SIZES, s.size) || !SIZES[s.size].layouts.includes(s.layout)) return null;
     const n = LAYOUTS[s.layout].tiles.length;
     if (!Array.isArray(s.faces) || s.faces.length !== n) return null;
     if (!s.faces.every(f => typeof f === 'string' && Object.hasOwn(TILE_FACES, f))) return null;
@@ -847,8 +855,13 @@
   // ---------- start ----------
   buildTileSprite();
   const savedGame = loadGame();
-  if (savedGame) layoutKey = savedGame.layout;
-  buildBoard(savedGame);
+  if (savedGame) {
+    sizeKey = savedGame.size;
+    layoutKey = savedGame.layout;
+    buildBoard(savedGame);
+  } else {
+    newGame(sizeKey);
+  }
   testShortcut(location.hash.slice(1));
 </script>
 <script>
