@@ -7,5 +7,6 @@
   "solitaire": 8006,
   "mahjong": 8007,
   "spider": 8008,
-  "freecell": 8009
+  "freecell": 8009,
+  "snake": 8010
 }
