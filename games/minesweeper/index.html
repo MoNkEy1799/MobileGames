@@ -347,7 +347,9 @@
   let cells, mine, count, open, flag, openCount, state;   // state: ready | playing | won | lost
   let press = null;
   let pressedCells = [];   // neighbors shown pressed down while a number is held
+  const FLAGMODE_KEY = 'mines-flagmode';
   let flagMode = false;   // false: tap = reveal, long press = flag. true: the other way round
+  try { flagMode = localStorage.getItem(FLAGMODE_KEY) === '1'; } catch (e) {}
   const NOGUESS_KEY = 'mines-noguess';
   let noGuess = false;   // switch setting, used from the next game on
   try { noGuess = localStorage.getItem(NOGUESS_KEY) === '1'; } catch (e) {}
@@ -857,11 +859,18 @@
   document.getElementById('fitBtn').addEventListener('click', fitView);
 
   const modeBtn = document.getElementById('modeBtn');
-  modeBtn.addEventListener('click', () => {
-    flagMode = !flagMode;
+
+  function renderMode() {
     modeBtn.classList.toggle('on', flagMode);
     modeBtn.setAttribute('aria-pressed', flagMode);
+  }
+
+  modeBtn.addEventListener('click', () => {
+    flagMode = !flagMode;
+    try { localStorage.setItem(FLAGMODE_KEY, flagMode ? '1' : '0'); } catch (e) {}
+    renderMode();
   });
+  renderMode();
   document.getElementById('menuBtn').addEventListener('click', openMenu);
   menuEl.addEventListener('click', e => { if (e.target === menuEl) closeMenu(); });
   menuEl.querySelectorAll('.diff').forEach(b => {
@@ -1029,7 +1038,7 @@
   // checks one stored value; returns true if it looks like something this game wrote
   function validEntry(key, value) {
     if (typeof value !== 'string') return false;
-    if (key === NOGUESS_KEY) return value === '0' || value === '1';
+    if (key === NOGUESS_KEY || key === FLAGMODE_KEY) return value === '0' || value === '1';
     let v;
     try { v = JSON.parse(value); } catch (e) { return false; }
     if (key === BEST_KEY || key === BEST_KEY_NG) {
