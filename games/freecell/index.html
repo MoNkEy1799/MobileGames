@@ -494,25 +494,22 @@
       startFx();
     }
 
-    // ---------- win vortex ----------
-    // Cards come out from behind the "You won" panel in three spiral arms
-    // that turn like a galaxy. They speed up and grow as they drift
-    // outward, tumble in 3D and leave the screen. New cards keep coming
-    // until the next game starts.
+    // ---------- win fireworks ----------
+    // A card shoots up from the bottom like a rocket and bursts into a ring
+    // of cards that spray out, tumble in 3D and fall off the screen. Rockets
+    // keep going up from random spots until the next game starts.
 
     const fxEl = document.getElementById('fx');
-    const FX_MAX = 40;
-    const FX_SPAWN = 85;
-    const FX_ARMS = 2;
+    const FX_MAX = 36;
+    const FX_ROCKET = 950;
+    const FX_BURST = 7;
     const fxCards = [];
     let fxFrame = 0;
     let fxLast = 0;
-    let fxSpawnAt = 0;
+    let fxRocketAt = 0;
     let fxW = 0;
     let fxH = 0;
     let fxCw = 0;
-    let fxArm = 0;
-    let fxTurn = 0;
 
     function makeFxCard() {
       const el = document.createElement('div');
@@ -525,43 +522,68 @@
       return { el, live: false, down: false };
     }
 
-    // a: angle of the arm, turning with the whole vortex
-    function launchFx(p) {
-      fxArm = (fxArm + 1) % FX_ARMS;
-      p.a = fxTurn + fxArm * Math.PI * 2 / FX_ARMS + (Math.random() - 0.5) * 0.08;
-      p.r = 40;
+    const randSign = () => (Math.random() < 0.5 ? -1 : 1);
+
+    function launchFx(p, x, y, vx, vy, rocket) {
+      p.x = x;
+      p.y = y;
+      p.vx = vx;
+      p.vy = vy;
+      p.rocket = rocket;
+      p.age = 0;
       p.rx = Math.random() * 360;
       p.ry = Math.random() * 360;
       p.rz = Math.random() * 360;
-      p.vrx = (Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 90);
-      p.vry = (Math.random() < 0.5 ? -1 : 1) * (60 + Math.random() * 120);
-      p.vrz = 30 + Math.random() * 50;
+      p.vrx = randSign() * (rocket ? 30 : 60 + Math.random() * 140);
+      p.vry = randSign() * (rocket ? 60 : 90 + Math.random() * 180);
+      p.vrz = randSign() * (rocket ? 20 : 30 + Math.random() * 80);
       p.live = true;
       p.el.style.visibility = 'visible';
+    }
+
+    // a rocket from the bottom that stops at a random height
+    function launchRocket() {
+      const p = fxCards.find((q) => !q.live);
+      if (!p) return;
+      const rise = fxH * (0.55 + Math.random() * 0.3);
+      launchFx(p, fxW * (0.2 + Math.random() * 0.6), fxH + fxCw,
+        fxW * (Math.random() - 0.5) * 0.15, -Math.sqrt(2 * fxH * 0.9 * rise), true);
+    }
+
+    // the rocket turns into a ring of cards flying out in all directions
+    function burst(r) {
+      r.live = false;
+      r.el.style.visibility = 'hidden';
+      const turn = Math.random() * Math.PI * 2;
+      for (let k = 0; k < FX_BURST; k++) {
+        const p = fxCards.find((q) => !q.live);
+        if (!p) return;
+        const a = turn + (k / FX_BURST) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+        const s = fxH * (0.28 + Math.random() * 0.18);
+        launchFx(p, r.x, r.y, Math.cos(a) * s, Math.sin(a) * s - fxH * 0.12, false);
+      }
     }
 
     function fxStep(t) {
       const dt = Math.min(0.05, Math.max(0, (t - fxLast) / 1000));
       fxLast = t;
-      // the arms start at the center, which turns fast; cards further out
-      // circle slower, so each arm winds up into a spiral
-      const spin = 2.75;
-      fxTurn += spin * dt;
-      if (t >= fxSpawnAt) {
-        const free = fxCards.find((p) => !p.live);
-        if (free) launchFx(free);
-        fxSpawnAt = t + FX_SPAWN;
+      if (t >= fxRocketAt) {
+        launchRocket();
+        fxRocketAt = t + FX_ROCKET * (0.75 + Math.random() * 0.5);
       }
       const ch = fxCw * 1.4;
       const rad = Math.PI / 180;
       for (const p of fxCards) {
         if (!p.live) continue;
-        // drifting outward faster and faster: spiral arms
-        p.r += (fxH * 0.075 + p.r * 0.5) * dt;
-        p.a += spin * fxH * 0.08 / (fxH * 0.08 + p.r) * dt;
-        const x = fxW / 2 + Math.cos(p.a) * p.r;
-        const y = fxH / 2 + Math.sin(p.a) * p.r;
-        if (x < -ch || x > fxW + ch || y < -ch || y > fxH + ch) {
+        p.age += dt;
+        p.vy += fxH * (p.rocket ? 0.9 : 1.25) * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.rocket && p.vy >= 0) {
+          burst(p);
+          continue;
+        }
+        if (!p.rocket && (p.y > fxH + ch || p.x < -ch || p.x > fxW + ch)) {
           p.live = false;
           p.el.style.visibility = 'hidden';
           continue;
@@ -569,14 +591,14 @@
         p.rx += p.vrx * dt;
         p.ry += p.vry * dt;
         p.rz += p.vrz * dt;
-        const grow = Math.min(1, 0.35 + p.r / (fxH * 0.35));
         // the face points at the viewer while its normal has a positive z
         const down = Math.cos(p.rx * rad) * Math.cos(p.ry * rad) < 0;
         if (down !== p.down) {
           p.down = down;
           p.el.classList.toggle('down', down);
         }
-        p.el.style.transform = `translate(${x - fxCw / 2}px, ${y - ch / 2}px) scale(${grow}) ` +
+        const grow = p.rocket ? 0.75 : Math.min(1, 0.6 + p.age * 2);
+        p.el.style.transform = `translate(${p.x - fxCw / 2}px, ${p.y - ch / 2}px) scale(${grow}) ` +
           `perspective(${fxCw * 8}px) rotateZ(${p.rz}deg) rotateX(${p.rx}deg) rotateY(${p.ry}deg)`;
       }
       fxFrame = requestAnimationFrame(fxStep);
@@ -586,14 +608,14 @@
       while (fxCards.length < FX_MAX) fxCards.push(makeFxCard());
       fxW = fxEl.clientWidth;
       fxH = fxEl.clientHeight;
-      fxCw = Math.min(fxW * 0.13, 62);
+      fxCw = Math.min(fxW * 0.15, 72);
       for (const p of fxCards) {
         p.el.style.width = fxCw + 'px';
         p.el.style.height = fxCw * 1.4 + 'px';
       }
       cancelAnimationFrame(fxFrame);
       fxLast = performance.now();
-      fxSpawnAt = 0;
+      fxRocketAt = 0;
       fxFrame = requestAnimationFrame(fxStep);
     }
 
@@ -1204,6 +1226,8 @@
     } else {
       newGame();
     }
+    // TEST ONLY, remove before finishing: index.html#win opens the win screen
+    if (location.hash === '#win') showWin();
     window.addEventListener('resize', renderInstant);
 
     // Back gesture guard: Android's edge swipe can't be disabled, so keep up
