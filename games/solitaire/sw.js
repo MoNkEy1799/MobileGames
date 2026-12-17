@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solitaire-v6';
+const CACHE_NAME = 'solitaire-v8';
 const FILES = [
   '/',
   '/index.html',

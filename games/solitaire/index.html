@@ -522,8 +522,9 @@
     // ---------- win bounce ----------
     // One card after another jumps off the foundations (kings first), tumbles
     // in 3D and bounces along the bottom of the screen until it leaves at the
-    // side. When all 52 are gone the foundations fill up again and it starts
-    // over, until the next game starts.
+    // side. Each foundation loops on its own: when its ace jumps off, the king
+    // is right back underneath, so the piles never run empty. This goes on
+    // until the next game starts.
 
     const fxEl = document.getElementById('fx');
     const FX_MAX = 12;
@@ -574,12 +575,20 @@
       const el = cardEls[suit + rank];
       if (el && state.found[f].some((card) => card.id === suit + rank)) {
         el.style.visibility = 'hidden';
-        fxHidden.push(el);
+        fxHidden.push({ el, suit });
+      }
+      // the ace leaves: put the whole pile back, so its king shows again
+      if (rank === 1) {
+        fxHidden = fxHidden.filter((h) => {
+          if (h.suit !== suit) return true;
+          h.el.style.visibility = '';
+          return false;
+        });
       }
     }
 
     function restoreFxCards() {
-      fxHidden.forEach((el) => { el.style.visibility = ''; });
+      fxHidden.forEach((h) => { h.el.style.visibility = ''; });
       fxHidden = [];
     }
 
@@ -587,18 +596,10 @@
       const dt = Math.min(0.05, Math.max(0, (t - fxLast) / 1000));
       fxLast = t;
       if (t >= fxSpawnAt) {
-        if (fxN === 52) {
-          // all thrown: once the last ones are gone, refill and start over
-          if (fxCards.every((p) => !p.live)) {
-            restoreFxCards();
-            fxN = 0;
-            fxSpawnAt = t + FX_SPAWN;
-          }
-        } else {
-          const free = fxCards.find((p) => !p.live);
-          if (free) launchFx(free, fxN++);
-          fxSpawnAt = t + FX_SPAWN;
-        }
+        if (fxN === 52) fxN = 0;
+        const free = fxCards.find((p) => !p.live);
+        if (free) launchFx(free, fxN++);
+        fxSpawnAt = t + FX_SPAWN;
       }
       const rad = Math.PI / 180;
       for (const p of fxCards) {
