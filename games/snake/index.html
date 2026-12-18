@@ -3,13 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#26392f">
+  <meta name="theme-color" content="#263b30">
   <title>Snake</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
   <style>
     :root {
-      --page: #26392f;
+      --page: #263b30;
       --text: #e9f2ea;
+      --muted: #a9bdb0;
       --panel: #1f2f27;
+      --btn: #2a3d33;
+      --line: #2e4438;
+      --accent: #ffa62b;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -107,9 +113,53 @@
       padding: 13px 26px;
       font-size: 17px;
       font-weight: 600;
-      background: #ffa62b;
-      color: #3a2405;
+      background: var(--accent);
+      color: #1c1c1c;
     }
+    #menu {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    #menu.open { opacity: 1; pointer-events: auto; }
+    #panel {
+      width: min(361px, calc(100vw - 32px));
+      background: var(--panel);
+      border-radius: 22px;
+      padding: 22px 22px 24px;
+      transform: scale(0.96);
+      transition: transform 0.2s;
+    }
+    #menu.open #panel { transform: scale(1); }
+    #panel h2 { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+    .label { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+    .row { display: flex; gap: 32px; margin-bottom: 20px; }
+    .row.tight { gap: 0; justify-content: space-between; margin-bottom: 18px; }
+    .opt {
+      width: 48px;
+      height: 48px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--btn);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      outline: 2.5px solid transparent;
+      outline-offset: 1.5px;
+    }
+    .opt svg { width: 48px; height: 48px; }
+    .opt.on { outline-color: var(--accent); }
+    .sw { width: 30px; height: 30px; border-radius: 50%; outline-offset: 3px; }
+    .sw.board { border-radius: 7px; }
+    .sep { height: 1px; background: var(--line); margin: 2px 0 18px; }
   </style>
 </head>
 <body>
@@ -131,6 +181,24 @@
         <p id="overText">0 fruits</p>
         <button class="btn" id="againBtn">Play again</button>
       </div>
+    </div>
+  </div>
+  <div id="menu">
+    <div id="panel">
+      <h2>Settings</h2>
+      <p class="label">Mode</p>
+      <div class="row" id="rowMode"></div>
+      <p class="label">Border</p>
+      <div class="row" id="rowBorder"></div>
+      <p class="label">Fruits</p>
+      <div class="row" id="rowFruits"></div>
+      <p class="label">Speed</p>
+      <div class="row" id="rowSpeed"></div>
+      <div class="sep"></div>
+      <p class="label">Snake</p>
+      <div class="row tight" id="rowSnake"></div>
+      <p class="label">Board</p>
+      <div class="row tight" id="rowBoard" style="margin-bottom: 0"></div>
     </div>
   </div>
 
@@ -195,15 +263,31 @@
     const COLS = 15;
     const ROWS = 25;
     const SWIPE_PX = 20;
-    const TICK_MS = 130;
     const LEVELS = 160;
-    const REWIND_PART = 0.4;
+    let CORNER = 18; // corner radius in px, set from the cell size
 
-    const colors = {
-      board1: '#2f4a3c',
-      board2: '#365443',
-      snake: '#ffa62b'
+    const STORE = 'snake-';
+    const SPEEDS = { slow: 1000 / 6, normal: 1000 / 8, fast: 1000 / 11 };
+    const SNAKE_COLORS = ['#ffa62b', '#5fd8b0', '#ff6fa8', '#5ab8ff', '#f2d64b', '#b48cff'];
+    const BOARD_COLORS = [
+      ['#2f4a3c', '#365443'], ['#2a3f55', '#31495f'], ['#3d3150', '#46395a'],
+      ['#4a2f3a', '#553644'], ['#4a3d2c', '#554733'], ['#34373b', '#3d4045']
+    ];
+    const CHOICES = {
+      mode: ['classic', 'walls', 'portal', 'cheese'],
+      border: ['solid', 'wrap'],
+      fruits: [1, 3, 5],
+      speed: ['slow', 'normal', 'fast'],
+      snake: [0, 1, 2, 3, 4, 5],
+      board: [0, 1, 2, 3, 4, 5]
     };
+    const settings = { mode: 'classic', border: 'solid', fruits: 1, speed: 'normal', snake: 0, board: 0 };
+
+    const colors = { board1: '', board2: '', snake: '' };
+
+    function tickMs() {
+      return SPEEDS[settings.speed];
+    }
 
     const canvas = document.getElementById('board');
     const ctx = canvas.getContext('2d');
@@ -223,7 +307,12 @@
       lastTail: null,
       acc: 0,
       lastKind: null,
-      undo: null
+      walls: [],
+      gapNext: false,
+      pairId: 0,
+      fx: [],
+      bulges: [],
+      crashAt: 0
     };
 
     let cell = 24;
@@ -232,6 +321,7 @@
     const layer = document.createElement('canvas');
     const lctx = layer.getContext('2d');
     let lastFrame = 0;
+    let lastSave = 0;
 
     // ---------- colors ----------
 
@@ -248,45 +338,144 @@
       return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
     }
 
-    let snakeRgb = hexToRgb(colors.snake);
-    let tailRgb = snakeRgb.map((v) => v * 0.55);
-    let socketStr = rgbStr(snakeRgb.map((v) => v * 0.85));
-    let nostrilStr = rgbStr(snakeRgb.map((v) => v * 0.5));
+    let snakeRgb, tailRgb, socketStr, nostrilStr;
+
+    function applyColors() {
+      colors.snake = SNAKE_COLORS[settings.snake];
+      colors.board1 = BOARD_COLORS[settings.board][0];
+      colors.board2 = BOARD_COLORS[settings.board][1];
+      snakeRgb = hexToRgb(colors.snake);
+      tailRgb = snakeRgb.map((v) => v * 0.55);
+      socketStr = rgbStr(snakeRgb.map((v) => v * 0.85));
+      nostrilStr = rgbStr(snakeRgb.map((v) => v * 0.5));
+      const b = hexToRgb(colors.board1);
+      const page = rgbStr(b.map((v) => v * 0.8));
+      const st = document.documentElement.style;
+      st.setProperty('--page', page);
+      st.setProperty('--panel', rgbStr(b.map((v) => v * 0.66)));
+      st.setProperty('--btn', rgbStr(b.map((v) => v * 0.9)));
+      st.setProperty('--line', rgbStr(b.map((v) => v * 0.98)));
+      st.setProperty('--accent', colors.snake);
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', page);
+      if (boardCache) { buildBoard(); buildBrick(); }
+    }
+
+    // ---------- settings ----------
+
+    function loadSettings() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORE + 'settings'));
+        if (raw && typeof raw === 'object') {
+          for (const k of Object.keys(settings)) {
+            if (CHOICES[k].includes(raw[k])) settings[k] = raw[k];
+          }
+        }
+      } catch (err) {
+        // ignore broken data, keep defaults
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORE + 'settings', JSON.stringify(settings));
+      } catch (err) {
+        // storage full or blocked
+      }
+    }
 
     // ---------- setup ----------
 
     function newGame() {
       const y = Math.floor(ROWS / 2);
       const x = Math.floor(COLS / 2);
-      game.body = [{ x: x, y: y }, { x: x - 1, y: y }, { x: x - 2, y: y }];
-      game.lastTail = { x: x - 2, y: y };
+      // cheese starts a bit longer, so there are a few pieces from the start
+      const cheese = settings.mode === 'cheese';
+      const len = cheese ? 5 : 3;
+      game.body = [];
+      for (let i = 0; i < len; i++) game.body.push({ x: x - i, y: y, gap: cheese && i % 2 === 1 });
+      game.gapNext = cheese;
+      game.lastTail = { x: x - len, y: y, gap: cheese && len % 2 === 1 };
       game.dir = { x: 1, y: 0 };
       game.queue = [];
       game.fruits = [];
+      game.walls = [];
+      game.pairId = 0;
       game.score = 0;
       game.acc = 0;
-      game.undo = null;
       game.phase = 'ready';
-      spawnFruit();
+      game.fx = [];
+      game.bulges = [];
+      game.crashAt = 0;
+      clearSave();
+      fillFruits();
       updateScore();
-      hintLayer.classList.add('show');
+      showHint('Swipe to start');
       overLayer.classList.remove('show');
     }
 
-    function spawnFruit() {
+    function samePos(a, b) {
+      return a.x === b.x && a.y === b.y;
+    }
+
+    // Free cells, optionally keeping a distance from the snake's head.
+    function freeCells(avoidHead) {
+      const head = game.body[0];
       const free = [];
       for (let y = 0; y < ROWS; y++) {
         for (let x = 0; x < COLS; x++) {
-          if (game.body.some((b) => b.x === x && b.y === y)) continue;
-          if (game.fruits.some((f) => f.x === x && f.y === y)) continue;
-          free.push({ x: x, y: y });
+          const c = { x: x, y: y };
+          if (game.body.some((b) => samePos(b, c))) continue;
+          if (game.fruits.some((f) => samePos(f, c))) continue;
+          if (game.walls.some((w) => samePos(w, c))) continue;
+          if (avoidHead) {
+            if (Math.abs(x - head.x) + Math.abs(y - head.y) <= 3) continue;
+            // nothing in the straight line ahead of the head
+            const ax = (x - head.x) * game.dir.x + (y - head.y) * game.dir.y;
+            const side = (x - head.x) * game.dir.y - (y - head.y) * game.dir.x;
+            if (ax > 0 && ax <= 6 && side === 0) continue;
+          }
+          free.push(c);
         }
       }
-      if (!free.length) return;
-      const spot = free[Math.floor(Math.random() * free.length)];
+      return free;
+    }
+
+    function pick(list) {
+      return list[Math.floor(Math.random() * list.length)];
+    }
+
+    function spawnFruit() {
+      const free = freeCells(false);
+      if (!free.length) return false;
       const kind = FRUITS.random(game.lastKind);
       game.lastKind = kind;
-      game.fruits.push({ x: spot.x, y: spot.y, kind: kind });
+      const a = pick(free);
+      if (settings.mode !== 'portal') {
+        game.fruits.push({ x: a.x, y: a.y, kind: kind, born: performance.now() });
+        return true;
+      }
+      const rest = free.filter((c) => !samePos(c, a) && Math.abs(c.x - a.x) + Math.abs(c.y - a.y) > 4);
+      if (!rest.length) return false;
+      const b = pick(rest);
+      const id = ++game.pairId;
+      const born = performance.now();
+      game.fruits.push({ x: a.x, y: a.y, kind: kind, pair: id, born: born }, { x: b.x, y: b.y, kind: kind, pair: id, born: born });
+      return true;
+    }
+
+    function fillFruits() {
+      const want = settings.mode === 'portal' ? settings.fruits * 2 : settings.fruits;
+      while (game.fruits.length < want) {
+        if (!spawnFruit()) break;
+      }
+    }
+
+    function spawnWall() {
+      const free = freeCells(true);
+      if (free.length) {
+        const w = pick(free);
+        game.walls.push({ x: w.x, y: w.y, born: performance.now() });
+      }
     }
 
     function updateScore() {
@@ -296,46 +485,42 @@
     // ---------- input ----------
 
     function input(d) {
-      if (game.phase === 'over') return;
-      const ref = game.queue.length ? game.queue[game.queue.length - 1] : game.dir;
-      if (d.x === ref.x && d.y === ref.y) return;
-      if (d.x === -ref.x && d.y === -ref.y) return;
+      if (game.phase === 'over' || menuOpen) return;
+      if (game.phase === 'paused') {
+        // any swipe continues; a real turn is applied as well
+        game.phase = 'play';
+        hintLayer.classList.remove('show');
+      }
       if (game.phase === 'ready') {
+        // any swipe starts; the snake turns around if needed
         game.phase = 'play';
         game.acc = 0;
         hintLayer.classList.remove('show');
+        if (d.x === game.dir.x && d.y === game.dir.y) return;
+        if (d.x === -game.dir.x && d.y === -game.dir.y) {
+          const b = game.body;
+          const tail = b[b.length - 1];
+          game.lastTail = { x: tail.x - d.x, y: tail.y - d.y, gap: game.lastTail.gap };
+          game.body = b.reverse().map((c) => ({ x: c.x, y: c.y, d: { x: d.x, y: d.y }, gap: c.gap }));
+          game.dir = { x: d.x, y: d.y };
+          return;
+        }
       }
-      if (tryRewind(d)) return;
-      if (game.queue.length < 2) game.queue.push(d);
-    }
-
-    // A turn that arrives shortly after a step is applied to that step instead
-    // of waiting for the next one, so swipes feel instant.
-    function tryRewind(d) {
-      const u = game.undo;
-      if (game.phase !== 'play' || !u || game.queue.length) return false;
-      if (game.acc > TICK_MS * REWIND_PART) return false;
-      if (d.x === -u.dir.x && d.y === -u.dir.y) return false;
-      const head = u.body[0];
-      const next = { x: head.x + d.x, y: head.y + d.y };
-      if (next.x < 0 || next.y < 0 || next.x >= COLS || next.y >= ROWS) return false;
-      const eating = game.fruits.some((f) => f.x === next.x && f.y === next.y);
-      const checkLen = eating ? u.body.length : u.body.length - 1;
-      for (let i = 0; i < checkLen; i++) {
-        if (u.body[i].x === next.x && u.body[i].y === next.y) return false;
-      }
-      game.body = u.body;
-      game.lastTail = u.lastTail;
-      game.dir = d;
-      tick();
-      game.undo = null;
-      return true;
+      const ref = game.queue.length ? game.queue[game.queue.length - 1] : game.dir;
+      if (d.x === ref.x && d.y === ref.y) return;
+      if (d.x === -ref.x && d.y === -ref.y) return;
+      if (game.queue.length >= 2) return;
+      // a turn decided late gets a tighter curve, so the head doesn't jump
+      const left = game.queue.length ? 1 : 1 - game.acc / tickMs();
+      const q = { x: d.x, y: d.y, cr: Math.max(CORNER * 0.5, Math.min(CORNER, left * cell)) };
+      if (game.phase !== 'play' || game.queue.length) q.cr = CORNER;
+      game.queue.push(q);
     }
 
     let swipe = null;
 
     document.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
+      if (menuOpen || e.target.closest('button')) return;
       swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
 
@@ -356,46 +541,79 @@
     document.addEventListener('pointerup', endSwipe);
     document.addEventListener('pointercancel', endSwipe);
 
-    document.addEventListener('keydown', (e) => {
-      const keys = {
-        ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
-        w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0]
-      };
-      const k = keys[e.key];
-      if (k) {
-        e.preventDefault();
-        input({ x: k[0], y: k[1] });
-      }
-    });
-
     document.getElementById('againBtn').addEventListener('click', newGame);
 
     // ---------- game logic ----------
 
-    function tick() {
-      const undo = { body: game.body.slice(), lastTail: game.lastTail, dir: game.dir };
-      if (game.queue.length) game.dir = game.queue.shift();
-      const head = game.body[0];
-      const next = { x: head.x + game.dir.x, y: head.y + game.dir.y };
+    // Cell reached from c in direction d; null when it is outside a solid border.
+    function stepFrom(c, d) {
+      let x = c.x + d.x;
+      let y = c.y + d.y;
+      let wrapped = false;
+      if (x < 0 || y < 0 || x >= COLS || y >= ROWS) {
+        if (settings.border !== 'wrap') return null;
+        x = (x + COLS) % COLS;
+        y = (y + ROWS) % ROWS;
+        wrapped = true;
+      }
+      return { x: x, y: y, wrapped: wrapped };
+    }
 
-      if (next.x < 0 || next.y < 0 || next.x >= COLS || next.y >= ROWS) return crash();
-
-      const fi = game.fruits.findIndex((f) => f.x === next.x && f.y === next.y);
-      const eating = fi >= 0;
-      const checkLen = eating ? game.body.length : game.body.length - 1;
+    // Would moving the head onto cell n hit something? The tail cell moves
+    // away this step unless the snake eats; cheese gaps can be crossed.
+    function blocked(n, body) {
+      if (game.walls.some((w) => samePos(w, n))) return true;
+      const eating = game.fruits.some((f) => samePos(f, n));
+      const checkLen = eating ? body.length : body.length - 1;
       for (let i = 0; i < checkLen; i++) {
-        if (game.body[i].x === next.x && game.body[i].y === next.y) return crash();
+        if (!body[i].gap && samePos(body[i], n)) return true;
+      }
+      return false;
+    }
+
+    function tick() {
+      if (game.queue.length) {
+        const q = game.queue.shift();
+        if (q.x !== game.dir.x || q.y !== game.dir.y) game.body[0].cr = q.cr;
+        game.dir = { x: q.x, y: q.y };
+      }
+      const d = game.dir;
+      const next = stepFrom(game.body[0], d);
+      if (!next || blocked(next, game.body)) return crash();
+
+      const fi = game.fruits.findIndex((f) => samePos(f, next));
+      const eating = fi >= 0;
+      const cellNew = { x: next.x, y: next.y, d: d, gap: game.gapNext };
+      if (settings.mode === 'cheese') game.gapNext = !game.gapNext;
+      if (next.wrapped) cellNew.link = 'wrap';
+
+      if (eating) {
+        const f = game.fruits[fi];
+        const now = performance.now();
+        game.fx.push({ type: 'eat', x: f.x, y: f.y, kind: f.kind, t: now, seed: Math.random() * 6 });
+        game.bulges.push(now);
+        if (f.pair) {
+          // portal: the head comes out of the twin fruit
+          const twin = game.fruits.find((o) => o.pair === f.pair && o !== f);
+          cellNew.x = twin.x;
+          cellNew.y = twin.y;
+          cellNew.link = 'tp';
+          cellNew.ex = f.x;
+          cellNew.ey = f.y;
+          game.fruits = game.fruits.filter((o) => o.pair !== f.pair);
+        } else {
+          game.fruits.splice(fi, 1);
+        }
       }
 
-      game.body.unshift(next);
-      game.undo = eating ? null : undo;
+      game.body.unshift(cellNew);
       if (eating) {
         const t = game.body[game.body.length - 1];
         game.lastTail = { x: t.x, y: t.y };
-        game.fruits.splice(fi, 1);
         game.score++;
         updateScore();
-        spawnFruit();
+        if (settings.mode === 'walls') spawnWall();
+        fillFruits();
       } else {
         game.lastTail = game.body.pop();
       }
@@ -403,12 +621,14 @@
 
     function crash() {
       game.phase = 'over';
+      game.crashAt = performance.now();
+      clearSave();
       game.queue = [];
-      game.acc = TICK_MS;
+      game.acc = tickMs();
       overText.textContent = game.score + (game.score === 1 ? ' fruit' : ' fruits');
       setTimeout(() => {
         if (game.phase === 'over') overLayer.classList.add('show');
-      }, 450);
+      }, OVER_DELAY);
     }
 
     // ---------- layout ----------
@@ -417,6 +637,7 @@
       const r = stageEl.getBoundingClientRect();
       const margin = 10;
       cell = Math.max(8, Math.floor(Math.min((r.width - margin * 2) / COLS, (r.height - margin * 2) / ROWS)));
+      CORNER = cell * 0.75;
       dpr = window.devicePixelRatio || 1;
       canvas.style.width = COLS * cell + 'px';
       canvas.style.height = ROWS * cell + 'px';
@@ -426,6 +647,7 @@
       layer.height = canvas.height;
       FRUITS.build(cell * dpr);
       buildBoard();
+      buildBrick();
     }
 
     function buildBoard() {
@@ -450,19 +672,88 @@
       return { x: (p.x + 0.5) * cell, y: (p.y + 0.5) * cell };
     }
 
-    function lerpPt(a, b, t) {
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    // Builds the snake's centre line for progress t (0..1 within a step).
+    // Returns pieces (split at wrap edges and portals) of points {x, y, r},
+    // with r = distance from the tail measured in straight cell steps, plus
+    // the r of every body cell centre (for cheese gaps) and the head point.
+    function snakePath(t) {
+      const seq = game.body.concat([game.lastTail]);
+      const raw = [];
+      const cellR = [];
+      let dist = 0;
+      const add = (p, brk, cr) => raw.push({ x: p.x, y: p.y, dist: dist, brk: !!brk, cr: cr });
+
+      // a point one cell ahead of the head in the direction it will go next,
+      // so a queued turn already curves the head on the final arc
+      const h0 = center(seq[0]);
+      const q = game.queue.length ? game.queue[0] : null;
+      const ahead = q || game.dir;
+      add({ x: h0.x + ahead.x * cell, y: h0.y + ahead.y * cell });
+      dist += cell;
+      add(h0, false, q && (q.x !== game.dir.x || q.y !== game.dir.y) ? q.cr : undefined);
+      cellR[0] = dist;
+      let headSeg = 0;
+      let tailSeg = 0;
+      for (let i = 0; i < seq.length - 1; i++) {
+        const X = seq[i];
+        const Y = seq[i + 1];
+        const cx = center(X);
+        const cy = center(Y);
+        const before = dist;
+        if (X.link === 'tp') {
+          add(center({ x: X.ex, y: X.ey }), true);
+          dist += cell;
+          add(cy, false, Y.cr);
+        } else if (X.link === 'wrap') {
+          dist += cell / 2;
+          add({ x: cx.x - X.d.x * cell / 2, y: cx.y - X.d.y * cell / 2 });
+          add({ x: cy.x + X.d.x * cell / 2, y: cy.y + X.d.y * cell / 2 }, true);
+          dist += cell / 2;
+          add(cy, false, Y.cr);
+        } else {
+          dist += Math.hypot(cy.x - cx.x, cy.y - cx.y);
+          add(cy, false, Y.cr);
+        }
+        if (i === 0) headSeg = dist - before;
+        if (i === seq.length - 2) tailSeg = dist - before;
+        cellR[i + 1] = dist;
+      }
+      const from = cell + (1 - t) * headSeg;
+      const to = dist - t * tailSeg;
+      const total = Math.max(0, to - from);
+
+      // split at breaks, round the corners, then cut to [from, to]
+      const parts = [];
+      let cur = null;
+      for (const pt of raw) {
+        if (!cur || pt.brk) { cur = []; parts.push(cur); }
+        cur.push({ x: pt.x, y: pt.y, r: pt.dist, cr: pt.cr });
+      }
+      const pieces = [];
+      for (const part of parts) {
+        const rp = roundCorners(part);
+        let pc = null;
+        for (let i = 1; i < rp.length; i++) {
+          const a = rp[i - 1];
+          const b = rp[i];
+          const lo = Math.max(a.r, from);
+          const hi = Math.min(b.r, to);
+          if (hi < lo || (hi === lo && b.r > a.r)) continue;
+          const at = (dd) => {
+            const f = b.r > a.r ? (dd - a.r) / (b.r - a.r) : 0;
+            return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, r: to - dd };
+          };
+          if (!pc) { pc = [at(lo)]; pieces.push(pc); }
+          pc.push(at(hi));
+        }
+      }
+      const out = pieces.reverse().map((pc) => pc.reverse());
+      const last = out[out.length - 1];
+      const head = last ? last[last.length - 1] : h0;
+      return { pieces: out, total: total, cellR: cellR.map((c) => to - c), head: head };
     }
 
-    function snakePoints(t) {
-      const b = game.body;
-      const pts = [lerpPt(center(b[1]), center(b[0]), t)];
-      for (let i = 1; i < b.length; i++) pts.push(center(b[i]));
-      pts.push(lerpPt(center(game.lastTail), center(b[b.length - 1]), t));
-      return roundCorners(pts.reverse()); // tail -> head
-    }
-
-    // Replaces each 90 degree corner with a smooth curve.
+    // Replaces each 90 degree corner with a smooth curve (r is interpolated).
     function roundCorners(raw) {
       const pts = [raw[0]];
       for (let i = 1; i < raw.length; i++) {
@@ -470,6 +761,12 @@
         if (Math.abs(raw[i].x - q.x) + Math.abs(raw[i].y - q.y) > 0.01) pts.push(raw[i]);
       }
       if (pts.length < 3) return pts;
+      const isCorner = (i) => {
+        if (i <= 0 || i >= pts.length - 1) return false;
+        const ax = pts[i].x - pts[i - 1].x, ay = pts[i].y - pts[i - 1].y;
+        const bx = pts[i + 1].x - pts[i].x, by = pts[i + 1].y - pts[i].y;
+        return Math.abs(ax * by - ay * bx) > 0.01 * Math.hypot(ax, ay) * Math.hypot(bx, by);
+      };
       const out = [pts[0]];
       for (let i = 1; i < pts.length - 1; i++) {
         const a = pts[i - 1];
@@ -480,111 +777,235 @@
         const inx = (v.x - a.x) / lin, iny = (v.y - a.y) / lin;
         const ox = (c.x - v.x) / lout, oy = (c.y - v.y) / lout;
         if (Math.abs(inx * oy - iny * ox) < 0.01) { out.push(v); continue; }
-        const r = Math.min(cell * 0.5, lin, lout);
-        const s0 = { x: v.x - inx * r, y: v.y - iny * r };
-        const s1 = { x: v.x + ox * r, y: v.y + oy * r };
+        // wide curve where there is room, so the inner side isn't pinched
+        const want = v.cr !== undefined ? v.cr : CORNER;
+        const rad = Math.min(want, isCorner(i - 1) ? lin / 2 : lin, isCorner(i + 1) ? lout / 2 : lout);
+        const s0 = { x: v.x - inx * rad, y: v.y - iny * rad, r: v.r + (a.r - v.r) * rad / lin };
+        const s1 = { x: v.x + ox * rad, y: v.y + oy * rad, r: v.r + (c.r - v.r) * rad / lout };
         out.push(s0);
         const n = 6;
         for (let k = 1; k <= n; k++) {
           const u = k / n;
           const w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
-          out.push({ x: w0 * s0.x + w1 * v.x + w2 * s1.x, y: w0 * s0.y + w1 * v.y + w2 * s1.y });
+          out.push({
+            x: w0 * s0.x + w1 * v.x + w2 * s1.x,
+            y: w0 * s0.y + w1 * v.y + w2 * s1.y,
+            r: s0.r + (s1.r - s0.r) * u
+          });
         }
       }
       out.push(pts[pts.length - 1]);
       return out;
     }
 
+    // Calls fn(p, r) for points every `step` px along all pieces (tail first).
+    function walkPath(pieces, step, fn) {
+      for (let pi = 0; pi < pieces.length; pi++) {
+        const pc = pieces[pi];
+        fn(pc[0], pc[0].r, true);
+        for (let i = 1; i < pc.length; i++) {
+          const a = pc[i - 1];
+          const b = pc[i];
+          const l = Math.hypot(b.x - a.x, b.y - a.y);
+          const n = Math.max(1, Math.ceil(l / step));
+          for (let k = 1; k <= n; k++) {
+            const f = k / n;
+            fn({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }, a.r + (b.r - a.r) * f, false);
+          }
+        }
+      }
+    }
+
+    // The point of the path at distance r from the tail, or null.
+    function pointAtR(pieces, r) {
+      for (const pc of pieces) {
+        for (let i = 1; i < pc.length; i++) {
+          const a = pc[i - 1];
+          const b = pc[i];
+          if (r >= a.r && r <= b.r) {
+            const f = b.r > a.r ? (r - a.r) / (b.r - a.r) : 0;
+            return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, a: Math.atan2(b.y - a.y, b.x - a.x) };
+          }
+        }
+      }
+      return null;
+    }
+
+    // Strokes the parts of the path whose r lies in [r0, r1].
+    function strokeRange(g, pieces, r0, r1) {
+      g.beginPath();
+      let on = false;
+      walkPath(pieces, 2, (p, r, start) => {
+        const inside = r >= r0 && r <= r1;
+        if (inside && (!on || start)) g.moveTo(p.x, p.y);
+        else if (inside) g.lineTo(p.x, p.y);
+        on = inside;
+      });
+      g.stroke();
+    }
+
     // The body is drawn as one solid silhouette on a separate layer, then
     // colored with the tail fade on top of it, so no seams show.
-    function drawBody(pts) {
-      let total = 0;
-      const lens = [];
-      for (let i = 1; i < pts.length; i++) {
-        const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-        lens.push(l);
-        total += l;
-      }
-      if (total <= 0) return;
+    function drawBody(path, now) {
+      const pieces = path.pieces;
+      const total = path.total;
+      if (total <= 0 || !pieces.length) return;
 
       const full = cell * 0.74;
       const grow = Math.min(1, Math.max(0, (game.body.length - 3) / 20));
       const thin = full * (0.85 - 0.47 * grow);
       const zone = Math.min(total, cell * 12);
-      const widthAt = (d) => thin + (full - thin) * Math.pow(Math.min(1, d / zone), 0.7);
-      const levelAt = (d) => Math.round(Math.pow(d / total, 0.8) * LEVELS);
-      // Walks along the path; d must not decrease between calls.
-      const walker = () => {
-        let i = 0;
-        let base = 0;
-        return (d) => {
-          while (i < lens.length - 1 && d > base + lens[i]) { base += lens[i]; i++; }
-          const f = lens[i] > 0 ? Math.min(1, (d - base) / lens[i]) : 0;
-          return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * f, y: pts[i].y + (pts[i + 1].y - pts[i].y) * f };
-        };
-      };
+      const baseW = (r) => thin + (full - thin) * Math.pow(Math.min(1, Math.max(0, r) / zone), 0.7);
+      // swallowed fruit: round lumps that travel from the head toward the
+      // tail (backwards over the board while the snake moves forward). They
+      // stay about 1.65x as wide as the body there and melt into it at 60 %
+      // of the snake's length.
+      const speed = (cell / tickMs() + cell * 7 / 1000);
+      const reach = Math.max(cell * 2, total * 0.6);
+      game.bulges = game.bulges.filter((t0) => (now - t0) * speed < reach);
+      const bumps = game.bulges.map((t0) => {
+        const d = (now - t0) * speed;
+        const k = d / reach;
+        const scale = k < 0.7 ? 0.83 : 0.83 - 0.33 * (k - 0.7) / 0.3;
+        return { r: total - d, rad: baseW(total - d) * scale };
+      });
+      const widthAt = baseW;
+      const levelAt = (r) => Math.round(Math.pow(Math.min(1, Math.max(0, r) / total), 0.8) * LEVELS);
+
 
       // only touch the area the snake covers
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const p of pts) {
-        x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y);
-        x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+      for (const pc of pieces) {
+        for (const p of pc) {
+          x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y);
+          x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+        }
       }
       const pad = full;
       const bx = Math.max(0, Math.floor((x0 - pad) * dpr));
       const by = Math.max(0, Math.floor((y0 - pad) * dpr));
       const bw = Math.min(layer.width, Math.ceil((x1 + pad) * dpr)) - bx;
       const bh = Math.min(layer.height, Math.ceil((y1 + pad) * dpr)) - by;
+      if (bw <= 0 || bh <= 0) return;
       lctx.setTransform(1, 0, 0, 1, 0, 0);
       lctx.clearRect(bx, by, bw, bh);
       lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // 1. silhouette: tapered part as overlapping discs, rest as one stroke
-      const tailStr = rgbStr(tailRgb);
-      lctx.fillStyle = tailStr;
-      lctx.beginPath();
-      let pointAt = walker();
-      for (let d = 0; d <= zone; d += 1) {
-        const p = pointAt(d);
-        const r = widthAt(d) / 2;
-        lctx.moveTo(p.x + r, p.y);
-        lctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      }
-      lctx.fill();
-      if (total > zone) {
-        const p0 = walker()(zone);
-        lctx.strokeStyle = tailStr;
-        lctx.lineWidth = full;
-        lctx.lineCap = 'round';
-        lctx.lineJoin = 'round';
-        lctx.beginPath();
-        lctx.moveTo(p0.x, p0.y);
-        let acc = 0;
-        for (let i = 0; i < lens.length; i++) {
-          acc += lens[i];
-          if (acc > zone) lctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+      // cheese gaps are fixed to the grid; the solid parts between them are
+      // drawn as pieces with rounded ends. ranges: [a, b] in r, tail first
+      const gapHalf = cell * 0.3;
+      const gaps = [];
+      if (settings.mode === 'cheese') {
+        const cells = game.body.concat([game.lastTail]);
+        for (let i = 0; i < cells.length; i++) {
+          if (cells[i].gap && path.cellR[i] !== undefined) gaps.push(path.cellR[i]);
         }
-        lctx.stroke();
+        gaps.sort((p1, p2) => p1 - p2);
+      }
+      const ranges = [];
+      let from = 0;
+      for (const c of gaps) {
+        if (c - gapHalf > from) ranges.push([from, c - gapHalf]);
+        from = Math.max(from, c + gapHalf);
+      }
+      if (from < total) ranges.push([from, total]);
+
+      // 1. silhouette: round-capped strokes whose width follows the taper;
+      // equal widths are joined into one path
+      const tailStr = rgbStr(tailRgb);
+      lctx.strokeStyle = tailStr;
+      lctx.fillStyle = tailStr;
+      lctx.lineCap = 'round';
+      lctx.lineJoin = 'round';
+      // shrink each range so the round ends reach exactly its edges
+      const spans = ranges.map(([a, b]) => {
+        const a2 = a + widthAt(a) / 2;
+        const b2 = b < total ? b - widthAt(b) / 2 : total;
+        return { a: a2, b: b2, mid: (a + b) / 2, rad: Math.min(widthAt((a + b) / 2), b - a) / 2, dot: b2 <= a2 };
+      });
+      {
+        let si = 0;
+        let key = null;
+        let prev = null;
+        let prevR = 0;
+        const at = (r) => {
+          const f = r === prevR ? 0 : (r - prevR) / (cur.r - prevR);
+          return { x: prev.x + (cur.x - prev.x) * f, y: prev.y + (cur.y - prev.y) * f };
+        };
+        let cur = null;
+        const flush = () => { if (key !== null) lctx.stroke(); key = null; };
+        walkPath(pieces, 1.5, (p, r, start) => {
+          if (start) { flush(); prev = p; prevR = r; return; }
+          cur = { x: p.x, y: p.y, r: r };
+          while (si < spans.length) {
+            const sp = spans[si];
+            if (sp.dot) {
+              if (sp.mid > r) break;
+              if (sp.mid >= prevR && sp.rad > 0.2) {
+                // a piece that is shrinking away also fades out
+                const c = at(sp.mid);
+                lctx.globalAlpha = Math.min(1, sp.rad / (widthAt(sp.mid) / 2)) ** 2;
+                lctx.beginPath();
+                lctx.arc(c.x, c.y, sp.rad, 0, Math.PI * 2);
+                lctx.fill();
+                lctx.globalAlpha = 1;
+              }
+              si++;
+              continue;
+            }
+            if (sp.b < prevR) { flush(); si++; continue; }
+            if (sp.a > r) break;
+            const lo = Math.max(sp.a, prevR);
+            const hi = Math.min(sp.b, r);
+            const w = Math.round(widthAt(hi) * 4) / 4;
+            if (key === null || w !== key) {
+              const start2 = at(lo);
+              flush();
+              key = w;
+              lctx.lineWidth = w;
+              lctx.beginPath();
+              lctx.moveTo(start2.x, start2.y);
+            }
+            const e = at(hi);
+            lctx.lineTo(e.x, e.y);
+            if (sp.b <= r) { flush(); si++; continue; }
+            break;
+          }
+          prev = p;
+          prevR = r;
+        });
+        flush();
+      }
+
+      // bulges are drawn as true circles on the silhouette
+      for (const b of bumps) {
+        const c = pointAtR(pieces, b.r);
+        if (!c) continue;
+        // slightly longer than wide, lying along the body
+        lctx.beginPath();
+        lctx.ellipse(c.x, c.y, b.rad * 1.15, b.rad * 0.95, c.a, 0, Math.PI * 2);
+        lctx.fill();
       }
 
       // 2. color: paint the fade only where the silhouette is
       lctx.globalCompositeOperation = 'source-atop';
-      lctx.lineWidth = full + 6;
-      lctx.lineCap = 'butt';
+      lctx.lineWidth = full * 1.6 + 4;
+      lctx.lineCap = 'round';
       lctx.lineJoin = 'round';
-      const step = 2;
       let key = -1;
-      let prev = pts[0];
-      let prev2 = pts[0];
-      pointAt = walker();
-      lctx.beginPath();
-      lctx.moveTo(prev.x, prev.y);
-      for (let d = step; d < total + step; d += step) {
-        const dd = Math.min(d, total);
-        const lv = levelAt(dd - step / 2);
-        const p = pointAt(dd);
+      let prev = null;
+      let prev2 = null;
+      const flush = () => { if (key >= 0) lctx.stroke(); };
+      walkPath(pieces, 2, (p, r, start) => {
+        if (start) {
+          flush();
+          key = -1;
+          prev = prev2 = p;
+          return;
+        }
+        const lv = levelAt(r);
         if (lv !== key) {
-          if (key >= 0) lctx.stroke();
+          flush();
           key = lv;
           lctx.strokeStyle = rgbStr(mixRgb(tailRgb, snakeRgb, lv / LEVELS));
           lctx.beginPath();
@@ -595,13 +1016,54 @@
         lctx.lineTo(p.x, p.y);
         prev2 = prev;
         prev = p;
+      });
+      flush();
+
+      // 3. cheese: very faint rounded shapes in the gaps, behind the body
+      if (gaps.length) {
+        lctx.globalCompositeOperation = 'destination-over';
+        lctx.globalAlpha = 0.1;
+        lctx.strokeStyle = rgbStr(snakeRgb);
+        lctx.lineCap = 'round';
+        for (const c of gaps) {
+          const w = Math.min(full, widthAt(c)) * 0.8;
+          lctx.lineWidth = w;
+          strokeRange(lctx, pieces, c - gapHalf + w / 2, c + gapHalf - w / 2);
+        }
+        lctx.globalAlpha = 1;
       }
-      lctx.stroke();
       lctx.globalCompositeOperation = 'source-over';
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (bw > 0 && bh > 0) ctx.drawImage(layer, bx, by, bw, bh, bx, by, bw, bh);
+      ctx.drawImage(layer, bx, by, bw, bh, bx + shake.x * dpr, by + shake.y * dpr, bw, bh);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    let brickSprite = null;
+
+    function buildBrick() {
+      const size = Math.round(cell * dpr);
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      const k = size / 24;
+      g.scale(k, k);
+      const b = hexToRgb(colors.board1);
+      g.fillStyle = rgbStr(mixRgb([92, 97, 95], b, 0.2));
+      g.beginPath();
+      g.roundRect(1, 1, 22, 22, 3);
+      g.fill();
+      g.strokeStyle = rgbStr(b.map((v) => v * 0.72));
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(1, 8.3); g.lineTo(23, 8.3);
+      g.moveTo(1, 15.6); g.lineTo(23, 15.6);
+      g.moveTo(12, 1); g.lineTo(12, 8.3);
+      g.moveTo(6.5, 8.3); g.lineTo(6.5, 15.6);
+      g.moveTo(17.5, 8.3); g.lineTo(17.5, 15.6);
+      g.moveTo(12, 15.6); g.lineTo(12, 23);
+      g.stroke();
+      brickSprite = c;
     }
 
     function nearestFruit(p) {
@@ -615,76 +1077,281 @@
       return best;
     }
 
-    function drawHead(p) {
+    // Head direction from the body just behind it, so it turns smoothly
+    // through a corner instead of snapping to the new direction.
+    function headAngle(path) {
+      const fallback = Math.atan2(game.dir.y, game.dir.x);
+      const pc = path.pieces[path.pieces.length - 1];
+      if (!pc || pc.length < 2) return fallback;
+      const h = pc[pc.length - 1];
+      const want = cell * 0.2;
+      let left = want;
+      for (let i = pc.length - 1; i > 0; i--) {
+        const a = pc[i - 1];
+        const b = pc[i];
+        const l = Math.hypot(b.x - a.x, b.y - a.y);
+        if (l >= left) {
+          const f = left / l;
+          const q = { x: b.x + (a.x - b.x) * f, y: b.y + (a.y - b.y) * f };
+          return Math.atan2(h.y - q.y, h.x - q.x);
+        }
+        left -= l;
+      }
+      return left < want * 0.5 ? Math.atan2(h.y - pc[0].y, h.x - pc[0].x) : fallback;
+    }
+
+    // Eases the drawn head angle toward the target so turns never snap.
+    let shownAngle = null;
+    let lastAngleTime = 0;
+    function smoothAngle(target) {
+      const now = performance.now();
+      const dt = Math.min(100, now - lastAngleTime);
+      lastAngleTime = now;
+      if (shownAngle === null || game.phase !== 'play') {
+        shownAngle = target;
+        return target;
+      }
+      let diff = target - shownAngle;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      shownAngle += diff * (1 - Math.exp(-dt / 8));
+      return shownAngle;
+    }
+
+    const FRUIT_COLORS = {
+      apple: '#ff5a5f', cherry: '#e0315b', lemon: '#ffd84a', grapes: '#9b6bd6', melon: '#ff5f6d',
+      banana: '#ffd23f', orange: '#ff9f1c', raspberry: '#e0245e', blueberry: '#4a5fc1', pear: '#b5d94a'
+    };
+    const OVER_DELAY = 900;
+    const look = { x: 1, y: 0 };
+    let lastLook = 0;
+    let tongueAt = 0;
+
+    // pupils glide toward the nearest fruit
+    function updateLook(p, ang, now) {
+      const target = nearestFruit(p);
+      let tx = Math.cos(ang);
+      let ty = Math.sin(ang);
+      if (target) {
+        const dl = Math.hypot(target.x - p.x, target.y - p.y) || 1;
+        tx = (target.x - p.x) / dl;
+        ty = (target.y - p.y) / dl;
+      }
+      const dt = Math.min(100, now - lastLook);
+      lastLook = now;
+      const k = 1 - Math.exp(-dt / 120);
+      look.x += (tx - look.x) * k;
+      look.y += (ty - look.y) * k;
+    }
+
+    // how far the mouth is open (0..1): a fruit right in front, or just eaten
+    let mouthShown = 0;
+    let lastMouth = 0;
+    function mouthOpen(p, ang, now) {
+      let m = 0;
+      for (const f of game.fruits) {
+        const c = center(f);
+        const dx = c.x - p.x;
+        const dy = c.y - p.y;
+        const fwd = dx * Math.cos(ang) + dy * Math.sin(ang);
+        if (fwd < -cell * 0.2) continue;
+        // opens when a fruit is close, even beside the head; fully open
+        // about one cell away
+        const dist = Math.hypot(dx, dy);
+        m = Math.max(m, (cell * 2.6 - dist) / (cell * 1.5));
+      }
+      for (const fx of game.fx) {
+        const e = now - fx.t;
+        if (fx.type === 'eat' && e < 160) m = Math.max(m, 1 - e / 160);
+      }
+      m = Math.max(0, Math.min(1, m));
+      const dt = Math.min(100, now - lastMouth);
+      lastMouth = now;
+      mouthShown += (m - mouthShown) * (1 - Math.exp(-dt / 45));
+      return mouthShown;
+    }
+
+    function drawHead(p, ang, now) {
       const s = cell / 24;
-      const ang = Math.atan2(game.dir.y, game.dir.x);
-      const cos = Math.cos(ang);
-      const sin = Math.sin(ang);
-      const toWorld = (lx, ly) => ({ x: p.x + lx * cos - ly * sin, y: p.y + lx * sin + ly * cos });
+      const crashed = game.phase === 'over' && game.crashAt;
+      const ce = crashed ? now - game.crashAt : 0;
+      updateLook(p, ang, now);
+      const m = crashed ? 0 : mouthOpen(p, ang, now);
+
+      ctx.save();
+      ctx.translate(p.x + shake.x, p.y + shake.y);
+      ctx.rotate(ang);
+
+      // tongue now and then, under the snout
+      if (!crashed && m < 0.05 && game.phase === 'play') {
+        if (now > tongueAt + 300) tongueAt = now + 1500 + Math.random() * 2000;
+        const te = now - tongueAt;
+        if (te >= 0 && te < 300) {
+          const len = Math.sin(Math.PI * te / 300) * 14 * s;
+          ctx.strokeStyle = '#e8435a';
+          ctx.lineWidth = 2.8 * s;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          const x0 = 12 * s;
+          ctx.beginPath();
+          ctx.moveTo(x0, 0);
+          ctx.lineTo(x0 + len, 0);
+          const fk = 3.6 * s * len / (14 * s);
+          ctx.lineTo(x0 + len + fk, -fk);
+          ctx.moveTo(x0 + len, 0);
+          ctx.lineTo(x0 + len + fk, fk);
+          ctx.stroke();
+        }
+      }
 
       // snout: same width as the body, rounded front, two nostrils
-      const half = cell * 0.37;
-      const tip = toWorld(5 * s, 0);
       ctx.strokeStyle = rgbStr(snakeRgb);
-      ctx.lineWidth = half * 2;
+      ctx.lineWidth = cell * 0.74;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(tip.x, tip.y);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(5 * s, 0);
       ctx.stroke();
+      if (m > 0.02) {
+        // the open mouth stretches the snout wider than the body
+        ctx.fillStyle = rgbStr(snakeRgb);
+        ctx.beginPath();
+        ctx.ellipse(7 * s, 0, (8 + 2.5 * m) * s, (8.9 + 3.4 * m) * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.fillStyle = nostrilStr;
       for (const side of [-1, 1]) {
-        const n = toWorld(11 * s, side * 2.8 * s);
         ctx.beginPath();
-        ctx.ellipse(n.x, n.y, 1.4 * s, 0.9 * s, ang, 0, Math.PI * 2);
+        ctx.ellipse(11 * s, side * 2.8 * s, 1.4 * s, 0.9 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (m > 0.02) {
+        // a big round "O" with a little tongue inside
+        ctx.fillStyle = '#5a1622';
+        ctx.beginPath();
+        ctx.ellipse(10 * s, 0, 6.2 * s * m, 9.8 * s * m, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e8435a';
+        ctx.beginPath();
+        ctx.ellipse(12 * s, 0, 3.2 * s * m, 5.2 * s * m, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      const target = nearestFruit(p);
+      // eyes: pupils follow the fruit; X eyes after a crash
+      const lx = look.x * Math.cos(ang) + look.y * Math.sin(ang);
+      const ly = -look.x * Math.sin(ang) + look.y * Math.cos(ang);
+      const ll = Math.hypot(lx, ly) || 1;
+      const grow = crashed ? Math.min(1, ce / 180) : 0;
       for (const side of [-1, 1]) {
-        const e = toWorld(-1 * s, side * 6.2 * s);
+        const ex = -1 * s;
+        const ey = side * 6.2 * s;
+        // dizzy after a crash: one eye grows, the other shrinks
+        // plus a short wobble in size right after the hit
+        const wob = crashed ? 0.14 * Math.sin(ce / 40 + (side > 0 ? 0 : Math.PI)) * Math.exp(-ce / 260) : 0;
+        const es = 1 + side * 0.22 * grow + wob;
         ctx.fillStyle = socketStr;
         ctx.beginPath();
-        ctx.arc(e.x, e.y, 7.2 * s, 0, Math.PI * 2);
+        ctx.arc(ex, ey, 7.2 * s * es, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#fff';
         ctx.beginPath();
-        ctx.arc(e.x, e.y, 5.6 * s, 0, Math.PI * 2);
+        ctx.arc(ex, ey, 5.6 * s * es, 0, Math.PI * 2);
         ctx.fill();
-        let ox = cos;
-        let oy = sin;
-        if (target) {
-          const dx = target.x - e.x;
-          const dy = target.y - e.y;
-          const dl = Math.hypot(dx, dy) || 1;
-          ox = dx / dl;
-          oy = dy / dl;
+        let px;
+        let py;
+        if (crashed) {
+          // pupils roll around in circles, each its own way, slowing to a stop
+          const tau = 1100;
+          const a = (1 - Math.exp(-ce / tau)) * tau / 140 * side + (side > 0 ? 0 : Math.PI);
+          px = ex + Math.cos(a) * 2.4 * s * es;
+          py = ey + Math.sin(a) * 2.4 * s * es;
+        } else {
+          px = ex + lx / ll * 2.2 * s;
+          py = ey + ly / ll * 2.2 * s;
         }
-        const px = e.x + ox * 2.2 * s;
-        const py = e.y + oy * 2.2 * s;
         ctx.fillStyle = '#1c2233';
         ctx.beginPath();
-        ctx.arc(px, py, 2.6 * s, 0, Math.PI * 2);
+        ctx.arc(px, py, 2.6 * s * es, 0, Math.PI * 2);
         ctx.fill();
+        // highlight stays at the top right of the screen
+        const hx = 0.9 * Math.cos(ang) - 0.9 * Math.sin(ang);
+        const hy = -0.9 * Math.sin(ang) - 0.9 * Math.cos(ang);
         ctx.fillStyle = '#fff';
         ctx.beginPath();
-        ctx.arc(px + 0.9 * s, py - 0.9 * s, 0.9 * s, 0, Math.PI * 2);
+        ctx.arc(px + hx * s * es, py + hy * s * es, 0.9 * s * es, 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // new fruit grows in with a little overshoot
+    function popIn(e) {
+      if (e >= 280) return 1;
+      const x = e / 280;
+      const c = 2.2;
+      return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2);
+    }
+
+    function drawEffects(now) {
+      game.fx = game.fx.filter((fx) => now - fx.t < 400);
+      for (const fx of game.fx) {
+        const e = now - fx.t;
+        const c = center(fx);
+        if (e < 160) {
+          // the fruit itself puffs up and vanishes
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = 1 - e / 160;
+          FRUITS.draw(ctx, fx.kind, c.x * dpr, c.y * dpr, 1 + e / 320);
+          ctx.restore();
+        }
+        // sparkles
+        const k = e / 400;
+        ctx.fillStyle = FRUIT_COLORS[fx.kind] || '#fff';
+        ctx.globalAlpha = 1 - k;
+        for (let i = 0; i < 7; i++) {
+          const a = fx.seed + i * Math.PI * 2 / 7;
+          const d = cell * (0.3 + 0.7 * (1 - Math.pow(1 - k, 2)));
+          ctx.beginPath();
+          ctx.arc(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, cell * 0.08 * (1 - k * 0.6), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
     }
 
+    const shake = { x: 0, y: 0 };
+
     function draw(t) {
+      const now = performance.now();
+      // the snake shakes a little right after a crash, across its direction
+      shake.x = 0;
+      shake.y = 0;
+      if (game.phase === 'over' && game.crashAt) {
+        const e = now - game.crashAt;
+        if (e < 450) {
+          const a = Math.sin(e / 18) * cell * 0.12 * Math.exp(-e / 150);
+          shake.x = -game.dir.y * a;
+          shake.y = game.dir.x * a;
+        }
+      }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(boardCache, 0, 0);
       for (const f of game.fruits) {
         const c = center(f);
-        FRUITS.draw(ctx, f.kind, c.x * dpr, c.y * dpr, 1);
+        const sc = f.born ? popIn(now - f.born) : 1;
+        if (sc > 0.01) FRUITS.draw(ctx, f.kind, c.x * dpr, c.y * dpr, sc);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const pts = snakePoints(t);
-      drawBody(pts);
-      drawHead(pts[pts.length - 1]);
+      for (const w of game.walls) {
+        const sc = w.born ? popIn(now - w.born) : 1;
+        const sz = cell * sc;
+        ctx.drawImage(brickSprite, (w.x + 0.5) * cell - sz / 2, (w.y + 0.5) * cell - sz / 2, sz, sz);
+      }
+      const path = snakePath(t);
+      drawBody(path, now);
+      drawHead(path.head, smoothAngle(headAngle(path)), now);
+      drawEffects(now);
     }
 
     // ---------- loop ----------
@@ -692,21 +1359,236 @@
     function frame(now) {
       const dt = Math.min(100, now - (lastFrame || now));
       lastFrame = now;
-      if (game.phase === 'play') {
+      if (game.phase === 'play' && !menuOpen) {
         game.acc += dt;
-        while (game.acc >= TICK_MS && game.phase === 'play') {
-          game.acc -= TICK_MS;
+        while (game.acc >= tickMs() && game.phase === 'play') {
+          game.acc -= tickMs();
           tick();
         }
       }
-      const t = game.phase === 'play' ? game.acc / TICK_MS : 1;
+      if (game.phase === 'play' && now - lastSave > 2000) {
+        lastSave = now;
+        saveGame();
+      }
+      const t = game.phase === 'play' || game.phase === 'paused' ? game.acc / tickMs() : 1;
       draw(Math.min(1, t));
       requestAnimationFrame(frame);
     }
 
+    // ---------- menu ----------
+
+    const ICONS = {
+      classic: '<path d="M-12 7Q-8 -6 -1 1T11 -5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
+      walls: '<g fill="none" stroke="currentColor" stroke-width="2"><rect x="-13" y="-11" width="26" height="22" rx="2"/><path d="M-13 -3.7H13M-13 3.7H13M0 -11V-3.7M-6.5 -3.7V3.7M6.5 -3.7V3.7M0 3.7V11"/></g>',
+      portal: '<g fill="none" stroke="currentColor" stroke-width="2"><circle cx="-7" r="6.5"/><circle cx="-7" r="2.5"/><circle cx="7" r="6.5"/><circle cx="7" r="2.5"/></g>',
+      cheese: '<path d="M-12 7Q-8 -6 -1 1T11 -5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-dasharray="3 7.5"/>',
+      solid: '<rect x="-12" y="-12" width="24" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/>',
+      wrap: '<rect x="-12" y="-12" width="24" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3"/><path d="M-17 0H17M13 -3.5L17 0L13 3.5M-13 -3.5L-17 0L-13 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+      f1: '<circle r="4" fill="currentColor"/>',
+      f3: '<g fill="currentColor"><circle cx="-7" cy="4" r="4"/><circle cx="7" cy="4" r="4"/><circle cx="0" cy="-7" r="4"/></g>',
+      f5: '<g fill="currentColor"><circle cx="-9" cy="-5" r="3.6"/><circle cx="0" cy="-5" r="3.6"/><circle cx="9" cy="-5" r="3.6"/><circle cx="-4.5" cy="6" r="3.6"/><circle cx="4.5" cy="6" r="3.6"/></g>',
+      slow: '<path d="M-3 -8L4 0L-3 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+      normal: '<path d="M-7 -8L0 0L-7 8M1 -8L8 0L1 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+      fast: '<path d="M-11 -8L-4 0L-11 8M-3 -8L4 0L-3 8M5 -8L12 0L5 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+    };
+    const ROWS_UI = { mode: 'rowMode', border: 'rowBorder', fruits: 'rowFruits', speed: 'rowSpeed', snake: 'rowSnake', board: 'rowBoard' };
+    const menuEl = document.getElementById('menu');
+    let menuOpen = false;
+
+    function buildMenu() {
+      for (const key of Object.keys(ROWS_UI)) {
+        const row = document.getElementById(ROWS_UI[key]);
+        for (const val of CHOICES[key]) {
+          const b = document.createElement('button');
+          b.className = 'opt';
+          b.dataset.key = key;
+          b.dataset.val = String(val);
+          if (key === 'snake') {
+            b.classList.add('sw');
+            b.style.background = SNAKE_COLORS[val];
+          } else if (key === 'board') {
+            b.classList.add('sw', 'board');
+            const c = BOARD_COLORS[val];
+            b.style.background = 'conic-gradient(' + c[1] + ' 0 25%, ' + c[0] + ' 0 50%, ' + c[1] + ' 0 75%, ' + c[0] + ' 0)';
+          } else {
+            const icon = key === 'fruits' ? 'f' + val : val;
+            b.innerHTML = '<svg viewBox="-24 -24 48 48" aria-hidden="true">' + ICONS[icon] + '</svg>';
+          }
+          b.setAttribute('aria-label', key + ' ' + val);
+          b.addEventListener('click', () => choose(key, val));
+          row.appendChild(b);
+        }
+      }
+      markMenu();
+    }
+
+    function markMenu() {
+      for (const b of menuEl.querySelectorAll('.opt')) {
+        b.classList.toggle('on', String(settings[b.dataset.key]) === b.dataset.val);
+      }
+    }
+
+    function choose(key, val) {
+      if (settings[key] === val) return;
+      settings[key] = val;
+      saveSettings();
+      markMenu();
+      if (key === 'snake' || key === 'board') applyColors();
+      if (key === 'mode' || key === 'border' || key === 'fruits') newGame();
+    }
+
+    function openMenu() {
+      menuOpen = true;
+      swipe = null;
+      menuEl.classList.add('open');
+    }
+
+    function closeMenu() {
+      menuOpen = false;
+      menuEl.classList.remove('open');
+    }
+
+    document.getElementById('menuBtn').addEventListener('click', openMenu);
+    menuEl.addEventListener('click', (e) => {
+      if (e.target === menuEl) closeMenu();
+    });
+
+    // ---------- back gesture guard ----------
+
+    let guardCount = 0;
+    document.addEventListener('pointerdown', () => {
+      if (guardCount < 2) {
+        window.history.pushState({ guard: true }, '');
+        guardCount++;
+      }
+    }, true);
+    window.addEventListener('popstate', () => {
+      guardCount = Math.max(0, guardCount - 1);
+      closeMenu();
+    });
+
+    // ---------- save and resume ----------
+
+    const hintEl = document.getElementById('hint');
+
+    function showHint(text) {
+      hintEl.textContent = text;
+      hintLayer.classList.add('show');
+    }
+
+    function clearSave() {
+      try { localStorage.removeItem(STORE + 'game'); } catch (err) { /* ignore */ }
+    }
+
+    function saveGame() {
+      if (game.phase !== 'play' && game.phase !== 'paused') return;
+      const data = {
+        v: 1,
+        mode: settings.mode,
+        border: settings.border,
+        fruits: settings.fruits,
+        body: game.body,
+        lastTail: game.lastTail,
+        dir: game.dir,
+        queue: game.queue,
+        food: game.fruits,
+        walls: game.walls,
+        score: game.score,
+        gapNext: game.gapNext,
+        pairId: game.pairId,
+        acc: Math.min(1, game.acc / tickMs())
+      };
+      try { localStorage.setItem(STORE + 'game', JSON.stringify(data)); } catch (err) { /* ignore */ }
+    }
+
+    const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+    const isPos = (c) => c && typeof c === 'object' && isInt(c.x, 0, COLS - 1) && isInt(c.y, 0, ROWS - 1);
+    const isDir = (d) => d && typeof d === 'object' && isInt(d.x, -1, 1) && isInt(d.y, -1, 1) && Math.abs(d.x) + Math.abs(d.y) === 1;
+
+    function cleanCell(c) {
+      if (!isPos(c)) return null;
+      const out = { x: c.x, y: c.y };
+      if (c.d !== undefined) { if (!isDir(c.d)) return null; out.d = { x: c.d.x, y: c.d.y }; }
+      if (c.gap !== undefined) out.gap = c.gap === true;
+      if (typeof c.cr === 'number' && c.cr > 0 && c.cr < 200) out.cr = c.cr;
+      if (c.link === 'wrap') { if (!out.d) return null; out.link = 'wrap'; }
+      if (c.link === 'tp') {
+        if (!isInt(c.ex, 0, COLS - 1) || !isInt(c.ey, 0, ROWS - 1)) return null;
+        out.link = 'tp'; out.ex = c.ex; out.ey = c.ey;
+      }
+      return out;
+    }
+
+    // Returns true when a saved run was restored (paused).
+    function loadGame() {
+      let data;
+      try { data = JSON.parse(localStorage.getItem(STORE + 'game')); } catch (err) { return false; }
+      if (!data || typeof data !== 'object' || data.v !== 1) return false;
+      if (data.mode !== settings.mode || data.border !== settings.border || data.fruits !== settings.fruits) return false;
+      const max = COLS * ROWS * 2;
+      if (!Array.isArray(data.body) || data.body.length < 2 || data.body.length > max) return false;
+      const body = data.body.map(cleanCell);
+      const lastTail = cleanCell(data.lastTail);
+      if (body.includes(null) || !lastTail || !isDir(data.dir)) return false;
+      if (!Array.isArray(data.queue) || data.queue.length > 2 || !data.queue.every(isDir)) return false;
+      if (!Array.isArray(data.food) || data.food.length > 10) return false;
+      const food = [];
+      for (const f of data.food) {
+        if (!isPos(f) || !FRUITS.names.includes(f.kind)) return false;
+        const o = { x: f.x, y: f.y, kind: f.kind };
+        if (f.pair !== undefined) { if (!isInt(f.pair, 1, 1e9)) return false; o.pair = f.pair; }
+        food.push(o);
+      }
+      if (!Array.isArray(data.walls) || data.walls.length > COLS * ROWS || !data.walls.every(isPos)) return false;
+      if (!isInt(data.score, 0, 1e6) || !isInt(data.pairId, 0, 1e9)) return false;
+      if (typeof data.acc !== 'number' || !(data.acc >= 0 && data.acc <= 1)) return false;
+
+      game.body = body;
+      game.lastTail = lastTail;
+      game.dir = { x: data.dir.x, y: data.dir.y };
+      game.queue = data.queue.map((q) => ({ x: q.x, y: q.y, cr: typeof q.cr === 'number' ? q.cr : CORNER }));
+      game.fruits = food;
+      game.walls = data.walls.map((w) => ({ x: w.x, y: w.y }));
+      game.score = data.score;
+      game.gapNext = data.gapNext === true;
+      game.pairId = data.pairId;
+      game.acc = data.acc * tickMs();
+      game.phase = 'paused';
+      game.fx = [];
+      game.bulges = [];
+      game.crashAt = 0;
+      fillFruits();
+      updateScore();
+      overLayer.classList.remove('show');
+      showHint('Swipe to continue');
+      return true;
+    }
+
+    function pauseGame() {
+      if (game.phase === 'play') {
+        game.phase = 'paused';
+        swipe = null;
+        showHint('Swipe to continue');
+      }
+      saveGame();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') pauseGame();
+    });
+    window.addEventListener('pagehide', pauseGame);
+
+    loadSettings();
+    applyColors();
+    buildMenu();
     resize();
-    newGame();
+    if (!loadGame()) newGame();
     requestAnimationFrame(frame);
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
+    }
   </script>
 </body>
 </html>
