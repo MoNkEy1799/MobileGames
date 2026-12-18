@@ -414,7 +414,47 @@
       border-color: #1f2c4a;
       color: #34446a;
     }
-  </style>
+
+    /* power-up earned: spark flies into the box, then the box pops */
+    .spark {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 14px;
+      height: 14px;
+      margin: -7px 0 0 -7px;
+      border-radius: 4px;
+      background: #bcd0f7;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .pu.gain {
+      animation: gain 0.35s ease-out;
+    }
+
+    @keyframes gain {
+      0%   { transform: scale(1); }
+      40%  { transform: scale(1.15); border-color: #9fc0ff; }
+      100% { transform: scale(1); }
+    }
+
+    /* forced 3x3: gold outline while dragging and in the preview */
+    .piece.gold .block {
+      background: #3d3112;
+      border: 2px solid #f5c542;
+    }
+
+    .cell.preview-gold::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: #3d3112;
+      border: 2px solid #f5c542;
+      transform: none;
+      animation: none;
+    }  </style>
 </head>
 <body>
   <header>
@@ -491,13 +531,13 @@
 
     const rect = (h, w) => Array.from({ length: h }, () => Array(w).fill(1));
     const PIECES = [
-      { w: 7,    color: '#4069e6', shape: rect(1, 1) },
+      { w: 5,    color: '#4069e6', shape: rect(1, 1) },
       { w: 5.5,  color: '#e8c55d', shape: rect(1, 2) },
       { w: 5.5,  color: '#e8c55d', shape: rect(2, 1) },
-      { w: 7.5,  color: '#f2a35a', shape: rect(1, 3) },
-      { w: 7.5,  color: '#f2a35a', shape: rect(3, 1) },
-      { w: 6,    color: '#e35fb3', shape: rect(1, 4) },
-      { w: 6,    color: '#e35fb3', shape: rect(4, 1) },
+      { w: 8,    color: '#f2a35a', shape: rect(1, 3) },
+      { w: 8,    color: '#f2a35a', shape: rect(3, 1) },
+      { w: 6.5,  color: '#e35fb3', shape: rect(1, 4) },
+      { w: 6.5,  color: '#e35fb3', shape: rect(4, 1) },
       { w: 3,    color: '#f26161', shape: rect(1, 5) },
       { w: 3,    color: '#f26161', shape: rect(5, 1) },
       { w: 14,   color: '#78d457', shape: rect(2, 2) },
@@ -536,8 +576,46 @@
     const puEls = {};
     document.querySelectorAll('.pu').forEach(el => puEls[el.dataset.p] = el);
 
+    const arriving = new Set();   // earned, but the spark is still flying
+    const sparks = [];
+
     function renderPowers() {
-      POWER_KEYS.forEach(k => puEls[k].classList.toggle('empty', !powers[k]));
+      POWER_KEYS.forEach(k => puEls[k].classList.toggle('empty', !powers[k] || arriving.has(k)));
+    }
+
+    // spark flies from (x, y) to the power-up box, then the box pops
+    function flyIn(k, x, y) {
+      const box = puEls[k].getBoundingClientRect();
+      const x1 = box.left + box.width / 2, y1 = box.top + box.height / 2;
+      const mx = (x + x1) / 2 + (x1 > x ? -30 : 30), my = (y + y1) / 2;
+      const s = document.createElement('div');
+      s.className = 'spark';
+      document.body.appendChild(s);
+      arriving.add(k);
+      renderPowers();
+      const anim = s.animate([
+        { transform: `translate(${x}px, ${y}px) scale(0.6)` },
+        { transform: `translate(${mx}px, ${my}px) scale(1.2)` },
+        { transform: `translate(${x1}px, ${y1}px) scale(0.8)` }
+      ], { duration: 450, easing: 'ease-in-out' });
+      const entry = { s, anim };
+      sparks.push(entry);
+      anim.onfinish = () => {
+        s.remove();
+        sparks.splice(sparks.indexOf(entry), 1);
+        arriving.delete(k);
+        renderPowers();
+        const el = puEls[k];
+        el.classList.remove('gain');
+        void el.offsetWidth;
+        el.classList.add('gain');
+      };
+    }
+
+    function stopSparks() {
+      sparks.forEach(({ s, anim }) => { anim.cancel(); s.remove(); });
+      sparks.length = 0;
+      arriving.clear();
     }
 
     const scoreEl = document.getElementById('score');
@@ -719,7 +797,7 @@
 
     function clearPreview() {
       previewCells.forEach(el => {
-        el.classList.remove('preview');
+        el.classList.remove('preview', 'preview-gold');
         el.style.removeProperty('--pcolor');
       });
       previewCells = [];
@@ -729,7 +807,7 @@
       forEachBlock(p.shape, row, col, (r, c) => {
         const el = cells[r * SIZE + c];
         el.style.setProperty('--pcolor', p.color);
-        el.classList.add('preview');
+        el.classList.add(drag && drag.force ? 'preview-gold' : 'preview');
         previewCells.push(el);
       });
     }
@@ -799,19 +877,17 @@
       return { lines: rows.length + cols.length, rows: rows.length, cols: cols.length };
     }
 
-    // one power-up per move at most; falls to the next lower tier if already held
+    // one power-up per move at most, from two tracks:
+    // line track: 4+ lines -> 3x3 (or reroll if 3x3 held), 3 lines -> reroll
+    // cross track: a row and a column in the same move -> 1x1
+    // the line track wins when it gives something; returns the key or null
     function awardPower(res) {
-      let tier = 0;
-      if (res.lines >= 4) tier = 3;
-      else if (res.lines === 3) tier = 2;
-      else if (res.rows >= 1 && res.cols >= 1) tier = 1;
-      for (let t = tier; t >= 1; t--) {
-        const k = POWER_KEYS[t - 1];
-        if (!powers[k]) {
-          powers[k] = true;
-          break;
-        }
-      }
+      let k = null;
+      if (res.lines >= 4) k = !powers.big ? 'big' : !powers.reroll ? 'reroll' : null;
+      else if (res.lines === 3) k = !powers.reroll ? 'reroll' : null;
+      if (!k && res.rows >= 1 && res.cols >= 1 && !powers.one) k = 'one';
+      if (k) powers[k] = true;
+      return k;
     }
 
     function powerUsable() {
@@ -819,20 +895,9 @@
         (powers.one && grid.some(line => line.some(v => !v)));
     }
 
+    // always gives a full new set of 3 pieces
     function useReroll() {
-      const idx = [0, 1, 2].filter(i => pieces[i]);
-      if (!idx.length) return;
-      let set;
-      for (let n = 0; n < 200; n++) {   // redraw until at least one piece fits
-        set = idx.map(() => randomPiece());
-        if (set.some(fitsAnywhere)) break;
-      }
-      idx.forEach((i, n) => {
-        pieces[i] = set[n];
-        slots[i].innerHTML = '';
-        slots[i].appendChild(renderPiece(pieces[i]));
-        slots[i].firstChild.classList.add('appear');
-      });
+      fillTray();
       powers.reroll = false;
       renderPowers();
       updateDim();
@@ -873,6 +938,7 @@
       startBest = best;
       scoreEl.textContent = 0;
       POWER_KEYS.forEach(k => { powers[k] = false; });
+      stopSparks();
       renderPowers();
       fillTray();
       overEl.classList.remove('show');
@@ -1025,8 +1091,19 @@
         } else {
           powers[drag.src] = false;
         }
-        awardPower(res);
+        const won = awardPower(res);
         renderPowers();
+        if (won) {
+          // spark starts at the centre of the piece just placed
+          let sx = 0, sy = 0, n = 0;
+          forEachBlock(drag.p.shape, row, col, (r, c) => {
+            const b = cells[r * SIZE + c].getBoundingClientRect();
+            sx += b.left + b.width / 2;
+            sy += b.top + b.height / 2;
+            n++;
+          });
+          flyIn(won, sx / n, sy / n);
+        }
         if (pieces.every(p => !p)) fillTray();
         updateDim();
         checkGameOver();
@@ -1053,6 +1130,7 @@
 
       const el = renderPiece(p, r0.width);
       el.classList.add('dragging');
+      if (src === 'big') el.classList.add('gold');
       document.body.appendChild(el);
 
       drag = {
@@ -1093,7 +1171,7 @@
       const box = e.target.closest('.pu');
       if (!box) return;
       const k = box.dataset.p;
-      if (!powers[k]) return;
+      if (!powers[k] || arriving.has(k)) return;
       if (k === 'reroll') {
         e.preventDefault();
         useReroll();
